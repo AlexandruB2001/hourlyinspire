@@ -466,6 +466,51 @@ final class BackendTests: XCTestCase {
         }
     }
 
+    func testChallengesCreateRequestAndRank() async throws {
+        let transport = MockTransport()
+        transport.enqueue(200, "\"c1\"")
+        transport.enqueue(200, "\"pending\"")
+        transport.enqueue(400, #"{"code":"23514","message":"challenge_limit"}"#)
+        transport.enqueue(200, """
+        [{"id":"c1","name":"Office Steps","join_code":"AB3K9Z","start_date":"2026-11-30","end_date":"2026-12-13","weeks":2,
+          "member_count":3,"pending_count":1,"is_owner":true,"status":"active"}]
+        """)
+        transport.enqueue(200, """
+        [{"user_id":"A","username":"ana","avatar_id":"fern","rank":1,"steps":21000,"distance_meters":15000,"today_steps":4000,
+          "estimated":false,"updated_at":"2026-12-01T12:00:00+00:00","is_me":false,"is_owner":true,"under_review":false},
+         {"user_id":"B","username":"me","avatar_id":"fern","rank":2,"steps":9000,"distance_meters":7000,"today_steps":0,
+          "estimated":true,"updated_at":null,"is_me":true,"is_owner":false,"under_review":false}]
+        """)
+        let (_, api) = makeBackend(session: validSession(), transport: transport)
+        let challenges = SupabaseChallengeRepository(api: api)
+        let request = UUID()
+        let start = LocalDay(year: 2026, month: 11, day: 30)
+
+        let id = try await challenges.createChallenge(requestID: request, name: "Office Steps", weeks: 2, start: start)
+        XCTAssertEqual(id, "c1")
+        XCTAssertEqual(transport.path(0), "/rest/v1/rpc/create_challenge")
+        XCTAssertEqual(transport.body(0)["p_request_id"] as? String, request.uuidString.lowercased())
+        XCTAssertEqual(transport.body(0)["p_weeks"] as? Int, 2)
+        XCTAssertEqual(transport.body(0)["p_start"] as? String, "2026-11-30")
+        let status = try await challenges.requestToJoin(code: "AB3K9Z")
+        XCTAssertEqual(status, .pending)
+        do {
+            _ = try await challenges.requestToJoin(code: "XY7Q2M")
+            XCTFail("expected an error")
+        } catch let error as ChallengeError {
+            XCTAssertEqual(error, .limitReached)
+        }
+        let mine = try await challenges.myChallenges()
+        XCTAssertEqual(mine.first?.end, LocalDay(year: 2026, month: 12, day: 13))
+        XCTAssertEqual(mine.first?.pendingCount, 1)
+        XCTAssertEqual(mine.first?.status, .active)
+        let board = try await challenges.standings(challengeID: "c1", today: LocalDay(year: 2026, month: 12, day: 1))
+        XCTAssertEqual(transport.body(4)["p_today"] as? String, "2026-12-01")
+        XCTAssertEqual(board.map(\.username), ["ana", "me"])
+        XCTAssertEqual(board.stepsToNextPlace, 12001)
+        XCTAssertEqual(board[0].userID, UserID("a"), "ids are lower-cased")
+    }
+
     func testLeaderboardRowsDecodeWithThePinnedPlayer() async throws {
         let transport = MockTransport()
         transport.enqueue(200, """

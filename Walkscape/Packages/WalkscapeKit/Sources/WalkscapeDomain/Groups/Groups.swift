@@ -5,6 +5,7 @@ import Foundation
 public enum CreationCosts {
     public static let group = 500
     public static let team = 25
+    public static let challenge = 25
 
     /// The wallet key a charge is recorded under. Matches the server, which
     /// writes the same key into the cloud save, so the charge counts once.
@@ -13,16 +14,17 @@ public enum CreationCosts {
     }
 
     public enum Kind: String, Sendable {
-        case group, team
+        case group, team, challenge
     }
 }
 
-/// The three views of the Social tab's dropdown, in menu order. The raw
+/// The views of the Social tab's dropdown, in menu order. The raw
 /// value is shown and remembered between launches.
 public enum SocialSection: String, CaseIterable, Identifiable, Sendable {
     case friends = "Friends"
     case teams = "Teams"
     case groups = "Groups"
+    case challenges = "Challenges"
     case leaderboard = "Daily Leaderboard"
 
     public var id: String { rawValue }
@@ -33,6 +35,7 @@ public enum SocialSection: String, CaseIterable, Identifiable, Sendable {
         case .friends: return "boot"
         case .teams: return "team-badge"
         case .groups: return "flag"
+        case .challenges: return "star"
         case .leaderboard: return "medal"
         }
     }

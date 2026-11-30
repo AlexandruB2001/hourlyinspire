@@ -11,6 +11,7 @@ public final class WalkscapeBackend: Sendable {
     public let progressSync: DailyProgressSyncer
     public let teams: SupabaseTeamRepository
     public let groups: SupabaseGroupRepository
+    public let challenges: SupabaseChallengeRepository
     public let referrals: SupabaseReferralRepository
     public let push: PushRegistry
     public let cloudSave: CloudSaveService
@@ -30,6 +31,7 @@ public final class WalkscapeBackend: Sendable {
         progressSync = DailyProgressSyncer(api: api)
         teams = SupabaseTeamRepository(api: api) { await auth.currentSession?.userID }
         groups = SupabaseGroupRepository(api: api)
+        challenges = SupabaseChallengeRepository(api: api)
         referrals = SupabaseReferralRepository(api: api)
         push = PushRegistry(api: api)
         cloudSave = CloudSaveService(api: api)

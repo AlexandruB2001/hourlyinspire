@@ -246,7 +246,7 @@ struct StandingRow: View {
 }
 
 /// Gold, silver and bronze for the top three.
-private struct RankBadge: View {
+struct RankBadge: View {
     let rank: Int
     let highlighted: Bool
 

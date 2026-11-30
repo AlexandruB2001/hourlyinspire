@@ -535,8 +535,9 @@ private struct JoinGroupSheet: View {
 }
 
 /// The camera, looking for a QR code.
-private struct QRScannerSheet: View {
+struct QRScannerSheet: View {
     @Environment(\.dismiss) private var dismiss
+    var title = "Scan a group code"
     let found: (String) -> Void
 
     var body: some View {
@@ -549,7 +550,7 @@ private struct QRScannerSheet: View {
                                            description: Text("Allow camera access for Walkscape in Settings, or type the code instead."))
                 }
             }
-            .navigationTitle("Scan a group code")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { Button("Cancel") { dismiss() } }

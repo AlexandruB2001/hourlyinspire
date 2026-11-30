@@ -26,6 +26,7 @@ Legend: ✅ done · 🔶 done but unverified on device · ⬜ to do
 - ✅ Focus a friend (indicator, tap, or leaderboard), focus card with comparison, Back to me
 - ✅ Drag to explore (free focus not recentred by refreshes)
 - ✅ Leaderboard with ties, estimated and no-data states
+- 🔶 Step challenges (Social › Challenges): 25 coins to start, 1–4 weeks, join by code with the creator's approval, standings by steps and a challenge trail; members aren't friends and only see challenge totals (migration `20261129000001_step_challenges.sql` must be run in Supabase; not yet tested on device)
 - ✅ Friend requests, add-friend sheet, remove and block (mock)
 - ✅ Layout unit tests (all cases from the brief)
 

@@ -397,8 +397,9 @@ final class AppModel {
         async let team: Void = refreshTeam()
         async let referrals: Void = refreshReferrals()
         async let communityGroups: Void = refreshGroups()
+        async let stepChallenges: Void = refreshChallenges()
         async let dailyChest: Void = refreshDailyChest()
-        _ = await (walking, social, team, referrals, communityGroups, dailyChest)
+        _ = await (walking, social, team, referrals, communityGroups, stepChallenges, dailyChest)
         await syncCloudSave()
         await refreshPurchases()
     }
@@ -1119,6 +1120,101 @@ final class AppModel {
 
     private func groupMessage(_ error: Error) -> String {
         (error as? GroupError)?.message ?? "Couldn't load your groups. Check your connection."
+    }
+
+    // MARK: Step challenges
+
+    private(set) var challenges: [StepChallenge] = []
+    private(set) var hasLoadedChallenges = false
+    private(set) var challengesError: String?
+
+    /// Requests waiting for the player's answer, across the challenges they created.
+    var pendingChallengeRequests: Int { challenges.filter(\.isOwner).reduce(0) { $0 + $1.pendingCount } }
+
+    func refreshChallenges() async {
+        guard let backend, isSignedIn else {
+            challenges = []
+            return
+        }
+        do {
+            challenges = try await backend.challenges.myChallenges()
+            challengesError = nil
+            hasLoadedChallenges = true
+        } catch {
+            challengesError = (error as? ChallengeError)?.message ?? "Couldn't load your challenges. Check your connection."
+        }
+    }
+
+    /// Creates a challenge for `CreationCosts.challenge` coins and returns its
+    /// id. Keep `requestID` the same when retrying one attempt so it's paid for once.
+    func createChallenge(requestID: UUID, name: String, weeks: Int, start: LocalDay) async -> Result<String, ChallengeError> {
+        guard let backend, isSignedIn else { return .failure(.notSignedIn) }
+        guard spendableCoins >= CreationCosts.challenge else { return .failure(.insufficientCoins) }
+        // The server pays from the cloud save, so bring it up to date first.
+        await syncCloudSave(force: true)
+        do {
+            let id = try await backend.challenges.createChallenge(requestID: requestID, name: name, weeks: weeks, start: start)
+            await settleCharge(.challenge, requestID: requestID, amount: CreationCosts.challenge)
+            await refreshChallenges()
+            return .success(id)
+        } catch let error as ChallengeError {
+            if error == .notSignedIn { handleSessionExpired() }
+            if error == .insufficientCoins, spendableCoins >= CreationCosts.challenge { return .failure(.needsCloudSave) }
+            return .failure(error)
+        } catch {
+            return .failure(.network(""))
+        }
+    }
+
+    func previewChallenge(code: String) async -> Result<ChallengePreview?, ChallengeError> {
+        await challengeCall { try await $0.preview(code: code) }
+    }
+
+    func requestToJoinChallenge(code: String) async -> Result<StepChallenge.Status, ChallengeError> {
+        let result = await challengeCall { try await $0.requestToJoin(code: code) }
+        if case .success = result { await refreshChallenges() }
+        return result
+    }
+
+    func challengeRequests(_ challenge: StepChallenge) async -> Result<[ChallengeRequest], ChallengeError> {
+        await challengeCall { try await $0.requests(challengeID: challenge.id) }
+    }
+
+    func respond(to request: ChallengeRequest, in challenge: StepChallenge, accept: Bool) async -> String? {
+        await challengeAction { try await $0.respond(challengeID: challenge.id, to: request.userID, accept: accept) }
+    }
+
+    func leaveChallenge(_ challenge: StepChallenge) async -> String? {
+        await challengeAction { try await $0.leave(challengeID: challenge.id) }
+    }
+
+    func removeFromChallenge(_ member: UserID, _ challenge: StepChallenge) async -> String? {
+        await challengeAction { try await $0.remove(member: member, from: challenge.id) }
+    }
+
+    /// Standings through the player's own local date.
+    func challengeStandings(_ challenge: StepChallenge) async -> Result<[ChallengeStanding], ChallengeError> {
+        let day = today
+        return await challengeCall { try await $0.standings(challengeID: challenge.id, today: day) }
+    }
+
+    private func challengeCall<T>(_ body: (SupabaseChallengeRepository) async throws -> T) async -> Result<T, ChallengeError> {
+        guard let backend, isSignedIn else { return .failure(.notSignedIn) }
+        do {
+            return .success(try await body(backend.challenges))
+        } catch let error as ChallengeError {
+            if error == .notSignedIn { handleSessionExpired() }
+            return .failure(error)
+        } catch {
+            return .failure(.network(""))
+        }
+    }
+
+    private func challengeAction(_ body: (SupabaseChallengeRepository) async throws -> Void) async -> String? {
+        let result = await challengeCall(body)
+        await refreshChallenges()
+        if case .failure(let error) = result { return error.message }
+        return nil
     }
 
     // MARK: Shop
@@ -2197,6 +2293,7 @@ final class AppModel {
         await refreshFriends()
         await refreshTeam()
         await refreshGroups()
+        await refreshChallenges()
         await refreshReferrals()
         await refreshDailyChest()
     }
@@ -2216,6 +2313,7 @@ final class AppModel {
         await refreshFriends()
         await refreshTeam()
         await refreshGroups()
+        await refreshChallenges()
         await refreshReferrals()
         await refreshDailyChest()
         return nil
@@ -2229,6 +2327,7 @@ final class AppModel {
         team = nil
         teamInvites = []
         groups = []
+        challenges = []
         referral = nil
         if dataSource == .appleHealth { dailyChestReadyAt = nil }
         accountError = "You've been signed out. Sign in again to see your friends."

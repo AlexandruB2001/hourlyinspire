@@ -1,0 +1,808 @@
+import SwiftUI
+import WalkscapeDomain
+
+// MARK: - Challenges list (the "Challenges" option of the Social dropdown)
+
+/// Step challenges: a private race over 1 to 4 weeks with people who aren't
+/// your friends (coworkers, a class, a club). People ask to join with a code
+/// and the creator lets them in. Members only see each other's challenge totals.
+struct ChallengesSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var creating = false
+    @State private var joining: JoinRequest?
+    @State private var opened: StepChallenge?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+            if model.usesSampleFriends {
+                ContentUnavailableView {
+                    Label("Challenges need an account", systemImage: "flag.checkered")
+                } description: {
+                    Text("This preview build has no server, so there are no real challenges to join.")
+                }
+                .foregroundStyle(Theme.Palette.cream)
+            } else if !model.isSignedIn {
+                SignInCard()
+                Text("Step challenges are private races on the Walkscape server. Sign in with Apple to start or join one.")
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(Theme.Palette.creamDim)
+            } else {
+                if model.challenges.isEmpty {
+                    emptyState
+                } else {
+                    let open = model.challenges.filter { !isFinished($0) }
+                    let finished = model.challenges.filter(isFinished)
+                    if !open.isEmpty {
+                        SectionHeader(title: "Your challenges") {
+                            Text("\(open.count)/\(ChallengeRules.maxOpen)")
+                                .font(Theme.Typography.caption.monospacedDigit())
+                                .foregroundStyle(Theme.Palette.creamDim)
+                        }
+                        ForEach(open) { challenge in
+                            Button { opened = challenge } label: { ChallengeRow(challenge: challenge, today: model.today) }
+                                .buttonStyle(.plain)
+                        }
+                    }
+                    if !finished.isEmpty {
+                        SectionHeader(title: "Finished")
+                        ForEach(finished) { challenge in
+                            Button { opened = challenge } label: { ChallengeRow(challenge: challenge, today: model.today) }
+                                .buttonStyle(.plain)
+                        }
+                    }
+                }
+                actions
+                if let error = model.challengesError {
+                    Label(error, systemImage: "wifi.exclamationmark")
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(Theme.Palette.ember)
+                }
+                Text("Challenge members see your username, walker, and your step and distance totals for the challenge's dates only. They aren't your friends: they can't see your daily trail, and you don't see theirs.")
+                    .font(Theme.Typography.micro)
+                    .foregroundStyle(Theme.Palette.creamDim.opacity(0.85))
+            }
+        }
+        .task { if model.isSignedIn && !model.hasLoadedChallenges { await model.refreshChallenges() } }
+        .sheet(isPresented: $creating) { CreateChallengeSheet() }
+        .sheet(item: $joining) { JoinChallengeSheet(start: $0) }
+        .sheet(item: $opened) { challenge in ChallengeDashboardView(challengeID: challenge.id) }
+    }
+
+    private func isFinished(_ challenge: StepChallenge) -> Bool { challenge.phase(on: model.today) == .finished }
+
+    private var openCount: Int { model.challenges.filter { !isFinished($0) }.count }
+
+    private var emptyState: some View {
+        VStack(spacing: Theme.Spacing.m) {
+            HStack(spacing: Theme.Spacing.s) {
+                ForEach(["boot", "star", "medal"], id: \.self) { ItemIcon(spriteID: $0, pixel: 3) }
+            }
+            Text("No challenges yet")
+                .font(Theme.Typography.title)
+                .foregroundStyle(Theme.Palette.cream)
+            Text("Start a 1 to 4 week step race with coworkers, classmates or anyone else, without adding them as friends. Share the code, accept who joins, and see who walks the most.")
+                .font(Theme.Typography.caption)
+                .foregroundStyle(Theme.Palette.creamDim)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .pixelPanel(fill: Theme.Palette.forestRaised)
+    }
+
+    private var actions: some View {
+        let full = openCount >= ChallengeRules.maxOpen
+        return VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            HStack(spacing: Theme.Spacing.m) {
+                Button { creating = true } label: {
+                    CoinPriceLabel(text: "Start a challenge", price: CreationCosts.challenge)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.pixel)
+                .disabled(full)
+                Button { joining = JoinRequest(code: "") } label: {
+                    Label("Join", systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.pixelSecondary)
+                .disabled(full)
+            }
+            Text(full ? ChallengeError.limitReached.message
+                      : "Joining is free; the creator accepts each request. You can be in \(ChallengeRules.maxOpen) at once.")
+                .font(Theme.Typography.micro)
+                .foregroundStyle(full ? Theme.Palette.ember : Theme.Palette.creamDim)
+        }
+    }
+}
+
+private struct ChallengeRow: View {
+    let challenge: StepChallenge
+    let today: LocalDay
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            HStack(spacing: Theme.Spacing.m) {
+                GroupEmblem(spriteID: "star", size: 44)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: Theme.Spacing.xs) {
+                        Text(challenge.name)
+                            .font(Theme.Typography.headline)
+                            .foregroundStyle(Theme.Palette.cream)
+                            .lineLimit(1)
+                        if challenge.isOwner {
+                            Image(systemName: "crown.fill").font(.caption2).foregroundStyle(Theme.Palette.gold)
+                        }
+                    }
+                    Text(subtitle)
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(challenge.status == .pending ? Theme.Palette.gold : Theme.Palette.creamDim)
+                }
+                Spacer(minLength: 0)
+                if challenge.isOwner && challenge.pendingCount > 0 {
+                    Text("\(challenge.pendingCount)")
+                        .font(.system(size: 13, weight: .heavy, design: .rounded).monospacedDigit())
+                        .foregroundStyle(Theme.Palette.ink)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Theme.Palette.ember))
+                        .accessibilityLabel("\(challenge.pendingCount) waiting to join")
+                }
+                Image(systemName: "chevron.right").foregroundStyle(Theme.Palette.creamDim)
+            }
+            if challenge.status == .active {
+                PixelProgressBar(fraction: challenge.progress(on: today), segments: challenge.totalDays, height: 10)
+                    .frame(height: 10)
+            }
+        }
+        .pixelPanel()
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens the challenge")
+    }
+
+    private var subtitle: String {
+        if challenge.status == .pending { return "Waiting for the creator to accept you" }
+        let people = challenge.memberCount == 1 ? "1 walker" : "\(challenge.memberCount) walkers"
+        return "\(challenge.phaseText(on: today)) · \(people)"
+    }
+}
+
+// MARK: - Creating
+
+private struct CreateChallengeSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var weeks = 2
+    @State private var start: LocalDay?
+    @State private var isWorking = false
+    @State private var error: String?
+    @State private var confirming = false
+    @State private var created: StepChallenge?
+    /// Kept across retries of one attempt, so the challenge is made and paid for once.
+    @State private var requestID = UUID()
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                    if let created {
+                        Text("\(created.name) is ready!")
+                            .font(Theme.Typography.title)
+                            .foregroundStyle(Theme.Palette.cream)
+                        Text("Share the code or QR code. When people ask to join, you'll accept them from the challenge.")
+                            .font(Theme.Typography.caption)
+                            .foregroundStyle(Theme.Palette.creamDim)
+                        ChallengeInviteCard(challenge: created)
+                    } else {
+                        form
+                    }
+                }
+                .padding(Theme.Spacing.l)
+            }
+            .background(Theme.Palette.night.ignoresSafeArea())
+            .navigationTitle(created == nil ? "New challenge" : "Challenge created")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Theme.Palette.night, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(created == nil ? "Cancel" : "Done") { dismiss() }.foregroundStyle(Theme.Palette.gold)
+                }
+            }
+            .confirmationDialog("Start \(ChallengeRules.cleanName(name) ?? name) for \(CreationCosts.challenge) coins?",
+                                isPresented: $confirming, titleVisibility: .visible) {
+                Button("Start for \(CreationCosts.challenge) coins") { create() }
+            } message: {
+                Text("\(CreationCosts.challenge) coins will be taken from your \(model.spendableCoins). Joining is free for everyone else.")
+            }
+            .onAppear { if start == nil { start = model.today } }
+        }
+        .interactiveDismissDisabled(isWorking)
+    }
+
+    private var form: some View {
+        let cleanName = ChallengeRules.cleanName(name)
+        let affordable = model.spendableCoins >= CreationCosts.challenge
+        let first = start ?? model.today
+        let last = ChallengeRules.endDay(start: first, weeks: weeks)
+        return VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+            Eyebrow("Name")
+            TextField("e.g. Office Step-Off", text: $name)
+                .textInputAutocapitalization(.words)
+                .modifier(PixelFieldStyle())
+            Text("3–40 letters, numbers, spaces and & . , ' ! ( ) -")
+                .font(Theme.Typography.micro)
+                .foregroundStyle(cleanName == nil && !name.isEmpty ? Theme.Palette.ember : Theme.Palette.creamDim)
+
+            Eyebrow("How long")
+            Picker("How long", selection: $weeks) {
+                ForEach(Array(ChallengeRules.weeks), id: \.self) { Text($0 == 1 ? "1 week" : "\($0) weeks").tag($0) }
+            }
+            .pickerStyle(.segmented)
+
+            Eyebrow("Starts")
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: Theme.Spacing.s)], spacing: Theme.Spacing.s) {
+                ForEach(ChallengeRules.startChoices(today: model.today), id: \.self) { day in
+                    Button { start = day } label: {
+                        Text(startLabel(day))
+                            .font(Theme.Typography.caption)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, Theme.Spacing.s)
+                            .foregroundStyle(first == day ? Theme.Palette.ink : Theme.Palette.cream)
+                            .background(RoundedRectangle(cornerRadius: Theme.Radius.s)
+                                .fill(first == day ? Theme.Palette.gold : Theme.Palette.forestRaised))
+                            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.s).strokeBorder(Theme.Palette.ink, lineWidth: 2))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(first == day ? .isSelected : [])
+                }
+            }
+            Label("\(first.displayDate) to \(last.displayDate)", systemImage: "calendar")
+                .font(Theme.Typography.caption)
+                .foregroundStyle(Theme.Palette.gold)
+            Text("Everyone's steps count on these calendar days, in their own time zone. Most steps wins.")
+                .font(Theme.Typography.micro)
+                .foregroundStyle(Theme.Palette.creamDim)
+
+            CreationCostRow(cost: CreationCosts.challenge, balance: model.spendableCoins)
+            if let error {
+                Text(error)
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(Theme.Palette.ember)
+            }
+            Button { confirming = true } label: {
+                Group {
+                    if isWorking { ProgressView().tint(Theme.Palette.ink) } else {
+                        CoinPriceLabel(text: "Start challenge", price: CreationCosts.challenge)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.pixel)
+            .disabled(cleanName == nil || !affordable || isWorking)
+            .opacity(cleanName != nil && affordable ? 1 : 0.5)
+        }
+    }
+
+    private func startLabel(_ day: LocalDay) -> String {
+        let today = model.today
+        if day == today { return "Today" }
+        if day == today.adding(days: 1) { return "Tomorrow" }
+        return "Mon \(day.interval(in: .current).start.formatted(.dateTime.day().month(.abbreviated)))"
+    }
+
+    private func create() {
+        guard let cleanName = ChallengeRules.cleanName(name) else { return }
+        let first = start ?? model.today
+        isWorking = true
+        error = nil
+        Task {
+            let result = await model.createChallenge(requestID: requestID, name: cleanName, weeks: weeks, start: first)
+            isWorking = false
+            switch result {
+            case .success(let id):
+                requestID = UUID()
+                created = model.challenges.first { $0.id == id }
+                if created == nil { dismiss() }
+            case .failure(let failure):
+                error = failure.message
+            }
+        }
+    }
+}
+
+// MARK: - Inviting
+
+/// The code, copy and share buttons, and a QR code.
+struct ChallengeInviteCard: View {
+    let challenge: StepChallenge
+    @State private var copied = false
+
+    var body: some View {
+        VStack(spacing: Theme.Spacing.m) {
+            Eyebrow("Challenge code", color: Theme.Palette.gold)
+            Text(challenge.joinCode)
+                .font(.system(size: 34, weight: .heavy, design: .monospaced))
+                .tracking(6)
+                .foregroundStyle(Theme.Palette.cream)
+                .textSelection(.enabled)
+                .accessibilityLabel("Challenge code \(challenge.joinCode.map(String.init).joined(separator: " "))")
+            if let qr = QRCode.image(for: ChallengeRules.qrPayload(code: challenge.joinCode)) {
+                Image(decorative: qr, scale: 1)
+                    .interpolation(.none)
+                    .resizable()
+                    .frame(width: 150, height: 150)
+                    .padding(Theme.Spacing.s)
+                    .background(RoundedRectangle(cornerRadius: Theme.Radius.s).fill(Color.white))
+                    .accessibilityLabel("QR code to join \(challenge.name). Scan it from Social › Challenges › Join.")
+            }
+            HStack(spacing: Theme.Spacing.m) {
+                Button {
+                    UIPasteboard.general.string = challenge.joinCode
+                    copied = true
+                } label: {
+                    Label(copied ? "Copied" : "Copy code", systemImage: copied ? "checkmark" : "doc.on.doc")
+                }
+                .buttonStyle(.pixelSecondary)
+                ShareLink(item: "Join my Walkscape step challenge \u{201C}\(challenge.name)\u{201D} (\(challenge.start.displayDate) to \(challenge.end.displayDate))! In Walkscape, go to Social › Challenges › Join and enter \(challenge.joinCode).") {
+                    Label("Share", systemImage: "square.and.arrow.up")
+                }
+                .buttonStyle(.pixel)
+            }
+            Text("Anyone with the code can ask to join. Nobody gets in until the creator accepts them.")
+                .font(Theme.Typography.micro)
+                .foregroundStyle(Theme.Palette.creamDim)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .pixelPanel(fill: Theme.Palette.forestRaised)
+        .sensoryFeedback(.success, trigger: copied)
+    }
+}
+
+// MARK: - Joining
+
+private struct JoinChallengeSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let start: JoinRequest
+    @State private var code = ""
+    @State private var preview: ChallengePreview?
+    @State private var error: String?
+    @State private var isWorking = false
+    @State private var scanning = false
+    @State private var sent = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                    Text("Enter the six-character code from the challenge's creator, or scan their QR code.")
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(Theme.Palette.creamDim)
+                    HStack(spacing: Theme.Spacing.s) {
+                        TextField("ABC123", text: $code)
+                            .textInputAutocapitalization(.characters)
+                            .autocorrectionDisabled()
+                            .font(.system(size: 22, weight: .heavy, design: .monospaced))
+                            .modifier(PixelFieldStyle())
+                            .onChange(of: code) { preview = nil; error = nil; sent = false }
+                        Button { scanning = true } label: { Image(systemName: "qrcode.viewfinder").font(.title2) }
+                            .buttonStyle(.pixelSecondary)
+                            .accessibilityLabel("Scan a QR code")
+                    }
+                    Button("Find challenge") { lookUp() }
+                        .buttonStyle(.pixel)
+                        .disabled(ChallengeRules.code(from: code) == nil || isWorking)
+                    if let preview { previewCard(preview) }
+                    if let error {
+                        Text(error)
+                            .font(Theme.Typography.caption)
+                            .foregroundStyle(Theme.Palette.ember)
+                    }
+                }
+                .padding(Theme.Spacing.l)
+            }
+            .background(Theme.Palette.night.ignoresSafeArea())
+            .navigationTitle("Join a challenge")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Theme.Palette.night, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(sent ? "Done" : "Cancel") { dismiss() }.foregroundStyle(Theme.Palette.gold)
+                }
+            }
+            .sheet(isPresented: $scanning) {
+                QRScannerSheet(title: "Scan a challenge code") { scanned in
+                    scanning = false
+                    if let found = ChallengeRules.code(from: scanned) {
+                        code = found
+                        lookUp()
+                    } else {
+                        error = "That QR code isn't a Walkscape challenge code."
+                    }
+                }
+            }
+            .onAppear { if code.isEmpty { code = start.code } }
+        }
+    }
+
+    private func previewCard(_ preview: ChallengePreview) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+            HStack(spacing: Theme.Spacing.m) {
+                GroupEmblem(spriteID: "star", size: 56)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(preview.name)
+                        .font(Theme.Typography.title)
+                        .foregroundStyle(Theme.Palette.cream)
+                    Text(preview.weeks == 1 ? "1-week step challenge" : "\(preview.weeks)-week step challenge")
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(Theme.Palette.creamDim)
+                }
+            }
+            Label("\(preview.start.displayDate) to \(preview.end.displayDate)", systemImage: "calendar")
+                .font(Theme.Typography.caption)
+                .foregroundStyle(Theme.Palette.gold)
+            Label(preview.ownerName.isEmpty
+                  ? "\(preview.memberCount) walking"
+                  : "Started by \(preview.ownerName) · \(preview.memberCount) walking",
+                  systemImage: "person.3.fill")
+                .font(Theme.Typography.caption)
+                .foregroundStyle(Theme.Palette.creamDim)
+            switch preview.myStatus {
+            case .active?:
+                Label("You're already in this challenge", systemImage: "checkmark.seal.fill")
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(Theme.Palette.gold)
+            case .pending?:
+                Label("Request sent. \(ownerName(preview)) will let you in.", systemImage: "hourglass")
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(Theme.Palette.gold)
+            case nil:
+                Text("If you're accepted, members will see your username, walker, and your step and distance totals for the challenge's dates. They won't become your friends. Joining is free.")
+                    .font(Theme.Typography.micro)
+                    .foregroundStyle(Theme.Palette.creamDim)
+                Button { ask(preview) } label: {
+                    Group { if isWorking { ProgressView().tint(Theme.Palette.ink) } else { Text("Ask to join") } }
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.pixel)
+                .disabled(isWorking)
+            }
+        }
+        .pixelPanel(fill: Theme.Palette.forestRaised)
+    }
+
+    private func ownerName(_ preview: ChallengePreview) -> String {
+        preview.ownerName.isEmpty ? "The creator" : preview.ownerName
+    }
+
+    private func ask(_ preview: ChallengePreview) {
+        isWorking = true
+        error = nil
+        Task {
+            let result = await model.requestToJoinChallenge(code: preview.code)
+            isWorking = false
+            switch result {
+            case .success(let status):
+                sent = true
+                self.preview = ChallengePreview(id: preview.id, code: preview.code, name: preview.name, start: preview.start,
+                                                end: preview.end, weeks: preview.weeks, memberCount: preview.memberCount,
+                                                ownerName: preview.ownerName, myStatus: status)
+            case .failure(let failure):
+                error = failure.message
+            }
+        }
+    }
+
+    private func lookUp() {
+        guard let valid = ChallengeRules.code(from: code) else {
+            error = "Codes are six letters and numbers."
+            return
+        }
+        isWorking = true
+        error = nil
+        Task {
+            let result = await model.previewChallenge(code: valid)
+            isWorking = false
+            switch result {
+            case .success(let found?): preview = found
+            case .success(nil): error = ChallengeError.notFound.message
+            case .failure(let failure): error = failure.message
+            }
+        }
+    }
+}
+
+// MARK: - One challenge
+
+/// A challenge: everyone on the shared trail by their challenge distance, the
+/// standings by steps, and (for the creator) requests and the invite.
+struct ChallengeDashboardView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let challengeID: String
+    @State private var standings: [ChallengeStanding]?
+    @State private var requests: [ChallengeRequest] = []
+    @State private var loadError: String?
+    @State private var message: String?
+    @State private var confirmingLeave = false
+    @State private var removing: ChallengeStanding?
+    @State private var answering: Set<UserID> = []
+
+    private var challenge: StepChallenge? { model.challenges.first { $0.id == challengeID } }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                if let challenge {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                        header(challenge)
+                        if challenge.status == .pending {
+                            waiting(challenge)
+                        } else {
+                            if challenge.isOwner && !requests.isEmpty { requestsSection(challenge) }
+                            trail(challenge)
+                            standingsSection(challenge)
+                            if challenge.phase(on: model.today) != .finished { ChallengeInviteCard(challenge: challenge) }
+                        }
+                        Button(challenge.status == .pending ? "Withdraw request" : "Leave challenge", role: .destructive) {
+                            confirmingLeave = true
+                        }
+                        .buttonStyle(.pixelQuiet)
+                        if let message {
+                            Text(message)
+                                .font(Theme.Typography.caption)
+                                .foregroundStyle(Theme.Palette.ember)
+                        }
+                    }
+                    .padding(Theme.Spacing.l)
+                } else {
+                    ContentUnavailableView("Not in this challenge", systemImage: "flag.checkered",
+                                           description: Text("You've left this challenge, or it has closed."))
+                        .foregroundStyle(Theme.Palette.cream)
+                        .padding(.top, Theme.Spacing.xxl)
+                }
+            }
+            .background(Theme.Palette.night.ignoresSafeArea())
+            .navigationTitle(challenge?.name ?? "Challenge")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Theme.Palette.night, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() }.foregroundStyle(Theme.Palette.gold) }
+            }
+            .refreshable { await load() }
+            .task { await load() }
+            .onAppear { model.trackFocus.backToMe() }
+            .onDisappear { model.trackFocus.backToMe() }
+            .confirmationDialog(leaveTitle, isPresented: $confirmingLeave, titleVisibility: .visible) {
+                Button(challenge?.status == .pending ? "Withdraw" : "Leave", role: .destructive) {
+                    guard let challenge else { return }
+                    Task {
+                        message = await model.leaveChallenge(challenge)
+                        if message == nil { dismiss() }
+                    }
+                }
+            } message: {
+                Text(leaveMessage)
+            }
+            .confirmationDialog("Remove \(removing?.username ?? "walker")?", isPresented: Binding(
+                get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
+                Button("Remove", role: .destructive) {
+                    guard let challenge, let member = removing else { return }
+                    Task {
+                        message = await model.removeFromChallenge(member.userID, challenge)
+                        await load()
+                    }
+                }
+            } message: {
+                Text("They'll leave the challenge. They could ask to join again with the code, and you'd have to accept them.")
+            }
+        }
+    }
+
+    private var leaveTitle: String {
+        challenge?.status == .pending ? "Withdraw your request?" : "Leave \(challenge?.name ?? "this challenge")?"
+    }
+
+    private var leaveMessage: String {
+        guard let challenge, challenge.status == .active else { return "You can ask again later with the code." }
+        guard challenge.isOwner else { return "You can ask to join again later with the code." }
+        return challenge.memberCount > 1
+            ? "The walker who joined earliest becomes the creator and answers requests."
+            : "You're the only walker, so the challenge will close."
+    }
+
+    private func header(_ challenge: StepChallenge) -> some View {
+        let today = model.today
+        return VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            HStack(spacing: Theme.Spacing.m) {
+                GroupEmblem(spriteID: "star", size: 56)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(challenge.name)
+                        .font(Theme.Typography.title)
+                        .foregroundStyle(Theme.Palette.cream)
+                    Text("\(challenge.start.displayDate) to \(challenge.end.displayDate)")
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(Theme.Palette.creamDim)
+                }
+                Spacer(minLength: 0)
+            }
+            HStack {
+                Text(challenge.phaseText(on: today))
+                Spacer()
+                Text(challenge.memberCount == 1 ? "1 walker" : "\(challenge.memberCount) walkers")
+            }
+            .font(Theme.Typography.micro)
+            .foregroundStyle(Theme.Palette.gold)
+            PixelProgressBar(fraction: challenge.progress(on: today), segments: challenge.totalDays, height: 12)
+                .frame(height: 12)
+        }
+        .pixelPanel(fill: Theme.Palette.forestRaised)
+    }
+
+    private func waiting(_ challenge: StepChallenge) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            Label("Waiting to be accepted", systemImage: "hourglass")
+                .font(Theme.Typography.headline)
+                .foregroundStyle(Theme.Palette.gold)
+            Text("The creator will let you in. Once they do, you'll see everyone's steps here.")
+                .font(Theme.Typography.caption)
+                .foregroundStyle(Theme.Palette.creamDim)
+        }
+        .pixelPanel()
+    }
+
+    private func requestsSection(_ challenge: StepChallenge) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            SectionHeader(title: "Asking to join") {
+                Text("\(requests.count)")
+                    .font(Theme.Typography.caption.monospacedDigit())
+                    .foregroundStyle(Theme.Palette.ember)
+            }
+            ForEach(requests) { request in
+                HStack(spacing: Theme.Spacing.m) {
+                    AvatarPortrait(avatarID: request.avatarID, size: 34)
+                    Text(request.username)
+                        .font(Theme.Typography.headline)
+                        .foregroundStyle(Theme.Palette.cream)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    Button { answer(request, in: challenge, accept: false) } label: { Image(systemName: "xmark") }
+                        .buttonStyle(.pixelQuiet)
+                        .accessibilityLabel("Decline \(request.username)")
+                    Button { answer(request, in: challenge, accept: true) } label: { Label("Accept", systemImage: "checkmark") }
+                        .buttonStyle(.pixel)
+                }
+                .disabled(answering.contains(request.userID))
+                .opacity(answering.contains(request.userID) ? 0.5 : 1)
+            }
+            Text("Accepted walkers see everyone's challenge totals, and everyone sees theirs.")
+                .font(Theme.Typography.micro)
+                .foregroundStyle(Theme.Palette.creamDim)
+        }
+        .pixelPanel(fill: Theme.Palette.forestRaised)
+    }
+
+    @ViewBuilder private func trail(_ challenge: StepChallenge) -> some View {
+        if let standings, !standings.isEmpty {
+            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                Eyebrow("Challenge trail", color: Theme.Palette.creamDim)
+                FriendTrackView(style: .full, participants: standings.map(\.trackParticipant))
+                Text("Everyone's distance since the challenge began. Drag to explore.")
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(Theme.Palette.creamDim)
+            }
+        }
+    }
+
+    @ViewBuilder private func standingsSection(_ challenge: StepChallenge) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            SectionHeader(title: challenge.phase(on: model.today) == .finished ? "Final standings" : "Standings")
+            if let standings {
+                if case .upcoming = challenge.phase(on: model.today) {
+                    Text("Steps start counting on \(challenge.start.displayDate).")
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(Theme.Palette.creamDim)
+                }
+                ForEach(standings) { standing in
+                    ChallengeStandingRow(standing: standing)
+                        .contextMenu {
+                            if challenge.isOwner && !standing.isMe {
+                                Button("Remove from challenge", systemImage: "person.badge.minus", role: .destructive) {
+                                    removing = standing
+                                }
+                            }
+                        }
+                }
+                if let gap = standings.stepsToNextPlace, challenge.phase(on: model.today) != .finished {
+                    Text("\(DistanceFormatting.steps(gap)) more steps to move up a place.")
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(Theme.Palette.gold)
+                }
+                Text(challenge.isOwner
+                     ? "Ranked by steps on the challenge days. Press and hold a walker to remove them."
+                     : "Ranked by steps on the challenge days.")
+                    .font(Theme.Typography.micro)
+                    .foregroundStyle(Theme.Palette.creamDim)
+            } else if let loadError {
+                Label(loadError, systemImage: "wifi.exclamationmark")
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(Theme.Palette.ember)
+            } else {
+                ProgressView().tint(Theme.Palette.gold).frame(maxWidth: .infinity, minHeight: 80)
+            }
+        }
+        .pixelPanel()
+    }
+
+    private func answer(_ request: ChallengeRequest, in challenge: StepChallenge, accept: Bool) {
+        answering.insert(request.userID)
+        Task {
+            message = await model.respond(to: request, in: challenge, accept: accept)
+            answering.remove(request.userID)
+            await load()
+        }
+    }
+
+    private func load() async {
+        await model.refreshChallenges()
+        guard let challenge, challenge.status == .active else { return }
+        switch await model.challengeStandings(challenge) {
+        case .success(let loaded):
+            standings = loaded
+            loadError = nil
+        case .failure(let error):
+            loadError = error.message
+        }
+        if challenge.isOwner, case .success(let waiting) = await model.challengeRequests(challenge) {
+            requests = waiting
+        } else if !challenge.isOwner {
+            requests = []
+        }
+    }
+}
+
+/// One walker's line: place, walker, name, steps, and today's steps and distance.
+private struct ChallengeStandingRow: View {
+    let standing: ChallengeStanding
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.m) {
+            RankBadge(rank: standing.rank, highlighted: true)
+            AvatarPortrait(avatarID: standing.avatarID, size: 34, ring: standing.isMe ? Theme.Palette.gold : Theme.Palette.ink)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: Theme.Spacing.xs) {
+                    Text(standing.isMe ? "\(standing.username) (you)" : standing.username)
+                        .font(Theme.Typography.headline)
+                        .foregroundStyle(standing.isMe ? Theme.Palette.gold : Theme.Palette.cream)
+                        .lineLimit(1)
+                    if standing.isOwner {
+                        Image(systemName: "crown.fill").font(.caption2).foregroundStyle(Theme.Palette.gold)
+                    }
+                }
+                Text("\((standing.estimated ? "≈ " : "") + DistanceFormatting.kilometres(standing.meters)) · \(DistanceFormatting.steps(standing.todaySteps)) today")
+                    .font(Theme.Typography.micro)
+                    .foregroundStyle(Theme.Palette.creamDim)
+                if standing.underReview {
+                    Text("A day is being double-checked")
+                        .font(Theme.Typography.micro)
+                        .foregroundStyle(Theme.Palette.gold)
+                }
+            }
+            Spacer(minLength: 0)
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(DistanceFormatting.steps(standing.steps))
+                    .font(Theme.Typography.stat)
+                    .foregroundStyle(Theme.Palette.cream)
+                Text("steps")
+                    .font(Theme.Typography.micro)
+                    .foregroundStyle(Theme.Palette.creamDim)
+            }
+        }
+        .padding(.vertical, Theme.Spacing.xs)
+        .padding(.horizontal, Theme.Spacing.s)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.s)
+            .fill(standing.isMe ? Theme.Palette.forestRaised : Color.clear))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Number \(standing.rank), \(standing.isMe ? "You" : standing.username), \(standing.steps) steps, \(DistanceFormatting.kilometres(standing.meters)), \(standing.todaySteps) today")
+    }
+}

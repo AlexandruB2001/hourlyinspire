@@ -1,7 +1,7 @@
 import SwiftUI
 import WalkscapeDomain
 
-/// The Social tab: friends, your team, your groups and the Daily Leaderboard, switched with the dropdown.
+/// The Social tab: friends, your team, your groups, step challenges and the Daily Leaderboard, switched with the dropdown.
 struct FriendsView: View {
     typealias Mode = SocialSection
 
@@ -22,6 +22,8 @@ struct FriendsView: View {
                         TeamSection()
                     } else if mode == .groups {
                         GroupsSection()
+                    } else if mode == .challenges {
+                        ChallengesSection()
                     } else if mode == .leaderboard {
                         DailyLeaderboardSection()
                     } else {
@@ -56,6 +58,7 @@ struct FriendsView: View {
                 case .friends: await model.refreshFriends()
                 case .teams: await model.refreshTeam()
                 case .groups: await model.refreshGroups()
+                case .challenges: await model.refreshChallenges()
                 case .leaderboard: await model.refreshDailyLeaderboard()
                 }
             }
@@ -79,7 +82,11 @@ struct FriendsView: View {
     private var modePicker: some View {
         Menu {
             Picker("View", selection: $mode) {
-                ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
+                ForEach(Mode.allCases) { option in
+                    Text(option == .challenges && model.pendingChallengeRequests > 0
+                         ? "\(option.rawValue) (\(model.pendingChallengeRequests))" : option.rawValue)
+                        .tag(option)
+                }
             }
         } label: {
             HStack(spacing: Theme.Spacing.s) {
@@ -87,6 +94,11 @@ struct FriendsView: View {
                 Text(mode.rawValue)
                     .font(Theme.Typography.headline)
                 Image(systemName: "chevron.down").font(.caption.weight(.heavy))
+                if mode != .challenges && model.pendingChallengeRequests > 0 {
+                    // Someone is waiting to join one of your challenges.
+                    Circle().fill(Theme.Palette.ember).frame(width: 8, height: 8)
+                        .accessibilityLabel("Challenge requests waiting")
+                }
             }
             // Keep the icon, the whole name and the chevron: the menu label must
             // never be squeezed (it clipped to "Daily Leaderboar").
