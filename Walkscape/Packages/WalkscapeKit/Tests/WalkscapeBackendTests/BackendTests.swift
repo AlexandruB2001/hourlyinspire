@@ -513,6 +513,42 @@ final class BackendTests: XCTestCase {
         XCTAssertEqual(board[0].userID, UserID("a"), "ids are lower-cased")
     }
 
+    func testChallengeInvites() async throws {
+        let transport = MockTransport()
+        transport.enqueue(200, "\"invited\"")
+        transport.enqueue(400, #"{"code":"42501","message":"not_friends"}"#)
+        transport.enqueue(200, #"[{"user_id":"F1","status":"active"},{"user_id":"f2","status":"invited"},{"user_id":"f3","status":"odd"}]"#)
+        transport.enqueue(200, """
+        [{"challenge_id":"c9","name":"Office Steps","start_date":"2026-12-01","end_date":"2026-12-10","member_count":4,
+          "inviter_name":"ana","invited_at":"2026-11-30T10:00:00+00:00"}]
+        """)
+        transport.enqueue(200, "\"active\"")
+        transport.enqueue(200, "null")
+        let (_, api) = makeBackend(session: validSession(), transport: transport)
+        let challenges = SupabaseChallengeRepository(api: api)
+
+        let status = try await challenges.invite(friend: UserID("f2"), to: "c9")
+        XCTAssertEqual(status, .invited)
+        XCTAssertEqual(transport.path(0), "/rest/v1/rpc/invite_to_challenge")
+        XCTAssertEqual(transport.body(0)["p_user_id"] as? String, "f2")
+        do {
+            _ = try await challenges.invite(friend: UserID("x"), to: "c9")
+            XCTFail("expected an error")
+        } catch let error as ChallengeError {
+            XCTAssertEqual(error, .notFriends)
+        }
+        let statuses = try await challenges.friendStatuses(challengeID: "c9")
+        XCTAssertEqual(statuses, [UserID("f1"): .active, UserID("f2"): .invited], "ids lower-cased, unknown statuses dropped")
+        let invites = try await challenges.myInvites()
+        XCTAssertEqual(invites.first?.inviterName, "ana")
+        XCTAssertEqual(invites.first?.end, LocalDay(year: 2026, month: 12, day: 10))
+        let joined = try await challenges.respondToInvite(challengeID: "c9", accept: true)
+        XCTAssertEqual(joined, .active)
+        let declined = try await challenges.respondToInvite(challengeID: "c9", accept: false)
+        XCTAssertNil(declined)
+        XCTAssertEqual(transport.body(5)["p_accept"] as? Bool, false)
+    }
+
     func testLeaderboardRowsDecodeWithThePinnedPlayer() async throws {
         let transport = MockTransport()
         transport.enqueue(200, """

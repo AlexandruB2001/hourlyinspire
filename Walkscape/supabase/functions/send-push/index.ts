@@ -5,6 +5,8 @@
 // Webhooks), both "INSERT" events pointing at this function:
 //   * public.friendships   → notifies the addressee of a pending request
 //   * public.team_invites  → notifies the invitee
+//   * public.challenge_invites → notifies the invited friend (needs its own
+//     webhook, added after migration 20261130000001_challenge_invites.sql)
 // Each webhook adds the service-role "Authorization" header (the dashboard's
 // "Add auth header with service key" option). The function is deployed with
 // "Verify JWT" on, so Supabase checks the signature, and below we also
@@ -92,6 +94,16 @@ async function describe({ table, record }: WebhookPayload): Promise<Push | null>
       body: `@${await username(record.inviter_id)} invited you to join ${team?.name ?? "their team"}.`,
       destination: "friends",
       id: `team-invite-${record.id}`,
+    };
+  }
+  if (table === "challenge_invites") {
+    const { data: challenge } = await supabase.from("challenges").select("name").eq("id", record.challenge_id).maybeSingle();
+    return {
+      userID: String(record.invitee_id),
+      title: "Step challenge invite",
+      body: `@${await username(record.inviter_id)} invited you to ${challenge?.name ?? "a step challenge"}.`,
+      destination: "friends",
+      id: `challenge-invite-${record.id}`,
     };
   }
   return null;

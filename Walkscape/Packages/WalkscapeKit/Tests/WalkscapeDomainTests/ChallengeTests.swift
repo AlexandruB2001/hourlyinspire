@@ -87,6 +87,7 @@ final class ChallengeTests: XCTestCase {
         XCTAssertEqual(ChallengeError(serverMessage: "invalid_challenge_dates"), .invalidDates)
         XCTAssertEqual(ChallengeError(serverMessage: "not_challenge_owner"), .notOwner)
         XCTAssertEqual(ChallengeError(serverMessage: "insufficient_coins"), .insufficientCoins)
+        XCTAssertEqual(ChallengeError(serverMessage: "not_friends"), .notFriends)
         XCTAssertEqual(ChallengeError(serverMessage: "boom"), .network("boom"))
     }
 
@@ -95,5 +96,12 @@ final class ChallengeTests: XCTestCase {
                                      todaySteps: 5000, estimated: false, updatedAt: nil, isMe: true, isOwner: true)
         XCTAssertEqual(mine.trackParticipant.distanceMeters, 14000)
         XCTAssertTrue(mine.trackParticipant.isCurrentUser)
+    }
+
+    func testFriendStatusesMatchTheServer() {
+        XCTAssertEqual(FriendChallengeStatus(rawValue: "invited"), .invited)
+        XCTAssertEqual(FriendChallengeStatus(rawValue: "pending")?.label, "Waiting for approval")
+        XCTAssertEqual(FriendChallengeStatus(rawValue: "active")?.label, "Joined")
+        XCTAssertNil(FriendChallengeStatus(rawValue: "none"))
     }
 }

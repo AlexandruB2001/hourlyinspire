@@ -238,6 +238,45 @@ extension Array where Element == ChallengeStanding {
     }
 }
 
+/// A friend asking the player to join a challenge.
+public struct ChallengeInvite: Identifiable, Hashable, Sendable {
+    public let challengeID: String
+    public let name: String
+    public let start: LocalDay
+    public let end: LocalDay
+    public let memberCount: Int
+    public let inviterName: String
+
+    public var id: String { challengeID }
+
+    public init(challengeID: String, name: String, start: LocalDay, end: LocalDay, memberCount: Int, inviterName: String) {
+        self.challengeID = challengeID
+        self.name = name
+        self.start = start
+        self.end = end
+        self.memberCount = memberCount
+        self.inviterName = inviterName
+    }
+}
+
+/// Where a friend stands in a challenge, for the invite list.
+public enum FriendChallengeStatus: String, Hashable, Sendable {
+    /// Invited, not answered yet.
+    case invited
+    /// Asked to join (or accepted a member's invite); the creator decides.
+    case pending
+    /// In the challenge.
+    case active
+
+    public var label: String {
+        switch self {
+        case .invited: return "Invited"
+        case .pending: return "Waiting for approval"
+        case .active: return "Joined"
+        }
+    }
+}
+
 public enum ChallengeError: Error, Hashable, Sendable {
     case notSignedIn
     case notFound
@@ -248,6 +287,7 @@ public enum ChallengeError: Error, Hashable, Sendable {
     case invalidName
     case invalidDates
     case notOwner
+    case notFriends
     case needsCloudSave
     case updateApp
     case network(String)
@@ -265,6 +305,7 @@ public enum ChallengeError: Error, Hashable, Sendable {
         case .invalidDates:
             return "Challenges last 1 day to 4 weeks and start within the next \(ChallengeRules.latestStartOffset) days."
         case .notOwner: return "Only the challenge's creator can do that."
+        case .notFriends: return "You can only invite your friends."
         case .needsCloudSave: return "Your progress hasn't reached the server yet. Try again in a moment."
         case .updateApp: return "Update Walkscape to do that."
         case .network(let message): return message.isEmpty ? "That didn't go through." : message
@@ -282,6 +323,7 @@ public enum ChallengeError: Error, Hashable, Sendable {
         case "invalid_challenge_name": self = .invalidName
         case "invalid_challenge_weeks", "invalid_challenge_start", "invalid_challenge_dates": self = .invalidDates
         case "not_challenge_owner", "use_leave_challenge": self = .notOwner
+        case "not_friends": self = .notFriends
         case "no_cloud_save": self = .needsCloudSave
         case "update_app": self = .updateApp
         case "not_authenticated": self = .notSignedIn
@@ -300,4 +342,9 @@ public protocol ChallengeRepository: Sendable {
     func leave(challengeID: String) async throws
     func remove(member: UserID, from challengeID: String) async throws
     func standings(challengeID: String, today: LocalDay) async throws -> [ChallengeStanding]
+    func invite(friend: UserID, to challengeID: String) async throws -> FriendChallengeStatus
+    func friendStatuses(challengeID: String) async throws -> [UserID: FriendChallengeStatus]
+    func myInvites() async throws -> [ChallengeInvite]
+    /// Nil after declining.
+    func respondToInvite(challengeID: String, accept: Bool) async throws -> StepChallenge.Status?
 }

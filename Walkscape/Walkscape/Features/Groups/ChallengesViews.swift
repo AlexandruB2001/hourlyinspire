@@ -27,9 +27,17 @@ struct ChallengesSection: View {
                     .font(Theme.Typography.caption)
                     .foregroundStyle(Theme.Palette.creamDim)
             } else {
-                if model.challenges.isEmpty {
+                if !model.challengeInvites.isEmpty {
+                    SectionHeader(title: "Invites") {
+                        Text("\(model.challengeInvites.count)")
+                            .font(Theme.Typography.caption.monospacedDigit())
+                            .foregroundStyle(Theme.Palette.ember)
+                    }
+                    ForEach(model.challengeInvites) { ChallengeInviteRow(invite: $0) }
+                }
+                if model.challenges.isEmpty && model.challengeInvites.isEmpty {
                     emptyState
-                } else {
+                } else if !model.challenges.isEmpty {
                     let open = model.challenges.filter { !isFinished($0) }
                     let finished = model.challenges.filter(isFinished)
                     if !open.isEmpty {
@@ -109,6 +117,162 @@ struct ChallengesSection: View {
                       : "Joining is free; the creator accepts each request. You can be in \(ChallengeRules.maxOpen) at once.")
                 .font(Theme.Typography.micro)
                 .foregroundStyle(full ? Theme.Palette.ember : Theme.Palette.creamDim)
+        }
+    }
+}
+
+/// A friend's invite, answered right here.
+private struct ChallengeInviteRow: View {
+    @Environment(AppModel.self) private var model
+    let invite: ChallengeInvite
+    @State private var isWorking = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            HStack(spacing: Theme.Spacing.m) {
+                GroupEmblem(spriteID: "star", size: 44)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(invite.name)
+                        .font(Theme.Typography.headline)
+                        .foregroundStyle(Theme.Palette.cream)
+                        .lineLimit(1)
+                    Text("@\(invite.inviterName) invited you · \(ChallengeRules.lengthText(start: invite.start, end: invite.end))")
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(Theme.Palette.gold)
+                    Text("\(invite.start.displayDate) to \(invite.end.displayDate) · \(invite.memberCount == 1 ? "1 walker" : "\(invite.memberCount) walkers")")
+                        .font(Theme.Typography.micro)
+                        .foregroundStyle(Theme.Palette.creamDim)
+                }
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: Theme.Spacing.m) {
+                Button("Decline") { answer(false) }
+                    .buttonStyle(.pixelQuiet)
+                Button { answer(true) } label: {
+                    Group { if isWorking { ProgressView().tint(Theme.Palette.ink) } else { Text("Join challenge") } }
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.pixel)
+            }
+            .disabled(isWorking)
+            Text("If you join, members will see your step and distance totals for the challenge's dates. Joining is free.")
+                .font(Theme.Typography.micro)
+                .foregroundStyle(Theme.Palette.creamDim)
+            if let error {
+                Text(error).font(Theme.Typography.caption).foregroundStyle(Theme.Palette.ember)
+            }
+        }
+        .pixelPanel(fill: Theme.Palette.forestRaised)
+    }
+
+    private func answer(_ accept: Bool) {
+        isWorking = true
+        error = nil
+        Task {
+            error = await model.respond(to: invite, accept: accept)
+            isWorking = false
+        }
+    }
+}
+
+/// The player's friends, each with an Invite button (or where they stand).
+private struct InviteFriendsSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let challenge: StepChallenge
+    @State private var statuses: [UserID: FriendChallengeStatus] = [:]
+    @State private var working: Set<UserID> = []
+    @State private var error: String?
+    @State private var search = ""
+
+    private var friends: [FriendSummary] {
+        let sorted = model.friends.sorted { $0.username.localizedCaseInsensitiveCompare($1.username) == .orderedAscending }
+        let query = search.trimmingCharacters(in: .whitespaces)
+        return query.isEmpty ? sorted : sorted.filter { $0.username.localizedCaseInsensitiveContains(query) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                    if model.friends.isEmpty {
+                        ContentUnavailableView {
+                            Label("No friends yet", systemImage: "person.2")
+                        } description: {
+                            Text("Add friends in Social › Friends to invite them here, or share the challenge code with anyone.")
+                        }
+                        .foregroundStyle(Theme.Palette.cream)
+                    } else {
+                        Text(challenge.isOwner
+                             ? "Friends you invite join as soon as they accept."
+                             : "When a friend accepts, the challenge's creator still has to let them in.")
+                            .font(Theme.Typography.caption)
+                            .foregroundStyle(Theme.Palette.creamDim)
+                        if model.friends.count > 8 {
+                            TextField("Search friends", text: $search)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .modifier(PixelFieldStyle())
+                        }
+                        ForEach(friends) { friend in
+                            row(friend)
+                            Divider().overlay(Theme.Palette.ink)
+                        }
+                    }
+                    if let error {
+                        Text(error).font(Theme.Typography.caption).foregroundStyle(Theme.Palette.ember)
+                    }
+                }
+                .padding(Theme.Spacing.l)
+            }
+            .background(Theme.Palette.night.ignoresSafeArea())
+            .navigationTitle("Invite friends")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Theme.Palette.night, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() }.foregroundStyle(Theme.Palette.gold) }
+            }
+            .task {
+                if model.friends.isEmpty { await model.refreshFriends() }
+                if case .success(let loaded) = await model.challengeFriendStatuses(challenge) { statuses = loaded }
+            }
+        }
+    }
+
+    private func row(_ friend: FriendSummary) -> some View {
+        HStack(spacing: Theme.Spacing.m) {
+            AvatarPortrait(avatarID: friend.avatarID, outfit: model.outfit(for: friend.userID), size: 40)
+            Text(friend.username)
+                .font(Theme.Typography.headline)
+                .foregroundStyle(Theme.Palette.cream)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            if let status = statuses[friend.userID] {
+                Label(status.label, systemImage: status == .active ? "checkmark.seal.fill" : "paperplane.fill")
+                    .font(Theme.Typography.micro)
+                    .foregroundStyle(status == .active ? Theme.Palette.gold : Theme.Palette.creamDim)
+                    .lineLimit(1)
+            } else if working.contains(friend.userID) {
+                ProgressView().tint(Theme.Palette.gold)
+            } else {
+                Button { invite(friend) } label: { Label("Invite", systemImage: "paperplane") }
+                    .buttonStyle(.pixel)
+                    .accessibilityLabel("Invite \(friend.username)")
+            }
+        }
+        .padding(.vertical, Theme.Spacing.xs)
+    }
+
+    private func invite(_ friend: FriendSummary) {
+        working.insert(friend.userID)
+        error = nil
+        Task {
+            switch await model.inviteToChallenge(friend.userID, challenge) {
+            case .success(let status): statuses[friend.userID] = status
+            case .failure(let failure): error = failure.message
+            }
+            working.remove(friend.userID)
         }
     }
 }
@@ -344,6 +508,7 @@ private struct CreateChallengeSheet: View {
 struct ChallengeInviteCard: View {
     let challenge: StepChallenge
     @State private var copied = false
+    @State private var invitingFriends = false
 
     var body: some View {
         VStack(spacing: Theme.Spacing.m) {
@@ -363,6 +528,10 @@ struct ChallengeInviteCard: View {
                     .background(RoundedRectangle(cornerRadius: Theme.Radius.s).fill(Color.white))
                     .accessibilityLabel("QR code to join \(challenge.name). Scan it from Social › Challenges › Join.")
             }
+            Button { invitingFriends = true } label: {
+                Label("Invite friends", systemImage: "person.2.fill").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.pixel)
             HStack(spacing: Theme.Spacing.m) {
                 Button {
                     UIPasteboard.general.string = challenge.joinCode
@@ -376,7 +545,7 @@ struct ChallengeInviteCard: View {
                 }
                 .buttonStyle(.pixel)
             }
-            Text("Anyone with the code can ask to join. Nobody gets in until the creator accepts them.")
+            Text("Friends you invite can join from their Challenges list. Anyone else with the code can ask to join, and the creator accepts them.")
                 .font(Theme.Typography.micro)
                 .foregroundStyle(Theme.Palette.creamDim)
                 .multilineTextAlignment(.center)
@@ -384,6 +553,7 @@ struct ChallengeInviteCard: View {
         .frame(maxWidth: .infinity)
         .pixelPanel(fill: Theme.Palette.forestRaised)
         .sensoryFeedback(.success, trigger: copied)
+        .sheet(isPresented: $invitingFriends) { InviteFriendsSheet(challenge: challenge) }
     }
 }
 

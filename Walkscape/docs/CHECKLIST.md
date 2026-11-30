@@ -26,7 +26,7 @@ Legend: ✅ done · 🔶 done but unverified on device · ⬜ to do
 - ✅ Focus a friend (indicator, tap, or leaderboard), focus card with comparison, Back to me
 - ✅ Drag to explore (free focus not recentred by refreshes)
 - ✅ Leaderboard with ties, estimated and no-data states
-- 🔶 Step challenges (Social › Challenges): 25 coins to start, start and end picked on a calendar (1 day to 4 weeks, starting up to 30 days ahead), join by code with the creator's approval, standings by steps and a challenge trail; members aren't friends and only see challenge totals (migrations 20261129000001 and 000002 run in Supabase; not yet tested on device)
+- 🔶 Step challenges (Social › Challenges): 25 coins to start, start and end picked on a calendar (1 day to 4 weeks, starting up to 30 days ahead), join by code with the creator's approval or by a friend invite, standings by steps and a challenge trail; members aren't friends and only see challenge totals (migrations 20261129000001 and 000002 run in Supabase; not yet tested on device)
 - ✅ Friend requests, add-friend sheet, remove and block (mock)
 - ✅ Layout unit tests (all cases from the brief)
 

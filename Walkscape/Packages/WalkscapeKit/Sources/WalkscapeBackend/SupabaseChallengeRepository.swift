@@ -129,6 +129,50 @@ public struct SupabaseChallengeRepository: ChallengeRepository {
         }
     }
 
+    public func invite(friend: UserID, to challengeID: String) async throws -> FriendChallengeStatus {
+        struct Params: Encodable { let p_challenge_id: String; let p_user_id: String }
+        let status: String = try await run {
+            try await api.call("invite_to_challenge", Params(p_challenge_id: challengeID, p_user_id: friend.rawValue))
+        }
+        return FriendChallengeStatus(rawValue: status) ?? .invited
+    }
+
+    public func friendStatuses(challengeID: String) async throws -> [UserID: FriendChallengeStatus] {
+        struct Params: Encodable { let p_challenge_id: String }
+        struct Row: Decodable { let user_id: String; let status: String }
+        let rows: [Row] = try await run { try await api.call("challenge_friend_statuses", Params(p_challenge_id: challengeID)) }
+        var statuses: [UserID: FriendChallengeStatus] = [:]
+        for row in rows {
+            if let status = FriendChallengeStatus(rawValue: row.status) { statuses[UserID(row.user_id.lowercased())] = status }
+        }
+        return statuses
+    }
+
+    public func myInvites() async throws -> [ChallengeInvite] {
+        struct Row: Decodable {
+            let challenge_id: String
+            let name: String
+            let start_date: String
+            let end_date: String
+            let member_count: Int
+            let inviter_name: String
+        }
+        let rows: [Row] = try await run { try await api.call("my_challenge_invites") }
+        return rows.compactMap { row in
+            guard let start = LocalDay(isoString: row.start_date), let end = LocalDay(isoString: row.end_date) else { return nil }
+            return ChallengeInvite(challengeID: row.challenge_id, name: row.name, start: start, end: end,
+                                   memberCount: row.member_count, inviterName: row.inviter_name)
+        }
+    }
+
+    public func respondToInvite(challengeID: String, accept: Bool) async throws -> StepChallenge.Status? {
+        struct Params: Encodable { let p_challenge_id: String; let p_accept: Bool }
+        let status: String? = try await run {
+            try await api.call("respond_challenge_invite", Params(p_challenge_id: challengeID, p_accept: accept))
+        }
+        return status.flatMap(StepChallenge.Status.init(rawValue:))
+    }
+
     private func run<T>(_ body: () async throws -> T) async throws -> T {
         do {
             return try await body()

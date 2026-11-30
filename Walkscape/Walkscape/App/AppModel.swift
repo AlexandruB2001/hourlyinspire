@@ -1128,16 +1128,25 @@ final class AppModel {
     private(set) var hasLoadedChallenges = false
     private(set) var challengesError: String?
 
-    /// Requests waiting for the player's answer, across the challenges they created.
-    var pendingChallengeRequests: Int { challenges.filter(\.isOwner).reduce(0) { $0 + $1.pendingCount } }
+    /// Friends' invites waiting for the player's answer.
+    private(set) var challengeInvites: [ChallengeInvite] = []
+
+    /// Requests waiting for the player's answer across the challenges they
+    /// created, plus invites from friends.
+    var pendingChallengeRequests: Int {
+        challenges.filter(\.isOwner).reduce(0) { $0 + $1.pendingCount } + challengeInvites.count
+    }
 
     func refreshChallenges() async {
         guard let backend, isSignedIn else {
             challenges = []
+            challengeInvites = []
             return
         }
         do {
             challenges = try await backend.challenges.myChallenges()
+            // Invites are extra: an older server without them still shows challenges.
+            challengeInvites = (try? await backend.challenges.myInvites()) ?? []
             challengesError = nil
             hasLoadedChallenges = true
         } catch {
@@ -1190,6 +1199,21 @@ final class AppModel {
 
     func removeFromChallenge(_ member: UserID, _ challenge: StepChallenge) async -> String? {
         await challengeAction { try await $0.remove(member: member, from: challenge.id) }
+    }
+
+    func inviteToChallenge(_ friend: UserID, _ challenge: StepChallenge) async -> Result<FriendChallengeStatus, ChallengeError> {
+        let result = await challengeCall { try await $0.invite(friend: friend, to: challenge.id) }
+        if case .success(.active) = result { await refreshChallenges() }
+        return result
+    }
+
+    func challengeFriendStatuses(_ challenge: StepChallenge) async -> Result<[UserID: FriendChallengeStatus], ChallengeError> {
+        await challengeCall { try await $0.friendStatuses(challengeID: challenge.id) }
+    }
+
+    /// Accepts or declines a friend's invite; returns an error message or nil.
+    func respond(to invite: ChallengeInvite, accept: Bool) async -> String? {
+        await challengeAction { _ = try await $0.respondToInvite(challengeID: invite.challengeID, accept: accept) }
     }
 
     /// Standings through the player's own local date.
@@ -2328,6 +2352,7 @@ final class AppModel {
         teamInvites = []
         groups = []
         challenges = []
+        challengeInvites = []
         referral = nil
         if dataSource == .appleHealth { dailyChestReadyAt = nil }
         accountError = "You've been signed out. Sign in again to see your friends."
