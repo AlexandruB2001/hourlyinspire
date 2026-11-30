@@ -26,7 +26,7 @@ Legend: ✅ done · 🔶 done but unverified on device · ⬜ to do
 - ✅ Focus a friend (indicator, tap, or leaderboard), focus card with comparison, Back to me
 - ✅ Drag to explore (free focus not recentred by refreshes)
 - ✅ Leaderboard with ties, estimated and no-data states
-- 🔶 Step challenges (Social › Challenges): 25 coins to start, start and end picked on a calendar (1 day to 4 weeks, starting up to 30 days ahead), join by code with the creator's approval or by a friend invite, standings by steps and a challenge trail; members aren't friends and only see challenge totals (migrations 20261129000001 and 000002 run in Supabase; not yet tested on device)
+- 🔶 Step challenges (Social › Challenges): 25 coins to start, start and end picked on a calendar (1 day to 4 weeks, starting up to 30 days ahead), join by code with the creator's approval or by a friend invite, standings by steps and a challenge trail; members aren't friends and only see challenge totals (migrations 20261129000001, 20261129000002 and 20261130000001 run in Supabase; challenge-invite push webhook added; build 40 with Friends; not yet tested on device)
 - ✅ Friend requests, add-friend sheet, remove and block (mock)
 - ✅ Layout unit tests (all cases from the brief)
 
@@ -55,7 +55,7 @@ Legend: ✅ done · 🔶 done but unverified on device · ⬜ to do
 - ⬜ Ads: App Store privacy label, `app-ads.txt` on a developer website, GDPR message in AdMob → Privacy & messaging
 - ✅ Friend day card: tap a walker on the Journey leaderboard for their distance, steps, zone, last update and how far ahead or behind you they are
 - ✅ Local notifications: chests, zones, relics, achievements, companion growth, referral chests, daily reminder (Profile → Notifications)
-- 🔶 Push notifications for friend requests and team invites: APNs key, `send-push` and webhooks set up; delivery to a real device not yet confirmed
+- 🔶 Push notifications for friend requests, team invites and challenge invites: APNs key, `send-push` and webhooks set up; delivery to a real device not yet confirmed
 - ✅ Explorer Levels: lifetime XP from walking (capped 25 km/day), zones, relics, achievements and rewards; 25 coins per level; level-up banner and Journal entry
 - ✅ Reward ledger: every quest/event/level reward has an id and pays once
 - ✅ Quests: 3 daily (reset at local midnight), 3 weekly + 1 companion (reset Monday), weekly chest for finishing every weekly quest; rewards paid once via the ledger; Journey card + quest log
