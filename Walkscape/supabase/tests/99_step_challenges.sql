@@ -29,10 +29,14 @@ select tests.fails($$select public.create_challenge(gen_random_uuid(), 'Office S
                    'invalid_challenge_weeks', 'challenges last 1 to 4 weeks');
 select tests.fails($$select public.create_challenge(gen_random_uuid(), 'Office Steps', 0, current_date)$$,
                    'invalid_challenge_weeks', 'and at least a week');
-select tests.fails($$select public.create_challenge(gen_random_uuid(), 'Office Steps', 2, current_date + 30)$$,
-                   'invalid_challenge_start', 'they start within two weeks');
+select tests.fails($$select public.create_challenge(gen_random_uuid(), 'Office Steps', 2, current_date + 31)$$,
+                   'invalid_challenge_start', 'they start within 30 days');
 select tests.fails($$select public.create_challenge(gen_random_uuid(), 'Office Steps', 2, current_date - 5)$$,
                    'invalid_challenge_start', 'and not in the past');
+select tests.fails($$select public.create_challenge(gen_random_uuid(), 'Office Steps', current_date, current_date - 1)$$,
+                   'invalid_challenge_dates', 'a calendar range can''t end before it starts');
+select tests.fails($$select public.create_challenge(gen_random_uuid(), 'Office Steps', current_date, current_date + 28)$$,
+                   'invalid_challenge_dates', 'or last more than 28 days');
 select tests.ok(tests.coins() = 200, 'invalid requests take no coins');
 select public.create_challenge('00000000-0000-0000-0000-0000000000e9', '  Office   Steps ', 2, current_date - 2 + 1)
        as office_id \gset
@@ -46,6 +50,20 @@ select tests.ok((select name = 'Office Steps' and is_owner and status = 'active'
 select tests.ok((select (save #>> '{wallet,spent,challenge-00000000-0000-0000-0000-0000000000e9}')::integer = 25
                  from public.get_player_save()), 'the charge is recorded in the cloud save for the app to merge');
 select join_code as office_code from public.my_challenges() \gset
+
+-- Picked on a calendar: any start within 30 days, 1 to 28 days long.
+select public.create_challenge('00000000-0000-0000-0000-0000000000ea', 'Ten Day Dash', current_date + 3, current_date + 12)
+       as dash_id \gset
+select tests.ok((select start_date = current_date + 3 and end_date = current_date + 12 and weeks = 2
+                 from public.my_challenges() where id = :'dash_id'), 'a ten-day challenge keeps its exact dates');
+select tests.ok(tests.coins() = 150, 'and costs 25 coins too');
+select tests.ok(public.create_challenge('00000000-0000-0000-0000-0000000000ea', 'Ten Day Dash', current_date + 3, current_date + 12)
+                = :'dash_id' and tests.coins() = 150, 'a retry returns it without charging again');
+select public.create_challenge(gen_random_uuid(), 'One Day Blitz', current_date + 30, current_date + 30) as blitz_id \gset
+select tests.ok((select end_date = start_date and weeks = 1 from public.my_challenges() where id = :'blitz_id'),
+                'a one-day challenge 30 days out is fine');
+select public.leave_challenge(:'dash_id');
+select public.leave_challenge(:'blitz_id');
 reset role;
 
 -- Asking to join ----------------------------------------------------------------------

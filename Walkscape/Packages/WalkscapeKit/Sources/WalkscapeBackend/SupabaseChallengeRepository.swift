@@ -32,11 +32,11 @@ public struct SupabaseChallengeRepository: ChallengeRepository {
         }
     }
 
-    public func createChallenge(requestID: UUID, name: String, weeks: Int, start: LocalDay) async throws -> String {
-        struct Params: Encodable { let p_request_id: String; let p_name: String; let p_weeks: Int; let p_start: String }
+    public func createChallenge(requestID: UUID, name: String, start: LocalDay, end: LocalDay) async throws -> String {
+        struct Params: Encodable { let p_request_id: String; let p_name: String; let p_start: String; let p_end: String }
         return try await run {
             try await api.call("create_challenge", Params(p_request_id: requestID.uuidString.lowercased(), p_name: name,
-                                                          p_weeks: weeks, p_start: start.isoString))
+                                                          p_start: start.isoString, p_end: end.isoString))
         }
     }
 

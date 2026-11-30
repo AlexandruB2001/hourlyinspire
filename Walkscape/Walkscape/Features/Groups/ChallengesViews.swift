@@ -3,7 +3,7 @@ import WalkscapeDomain
 
 // MARK: - Challenges list (the "Challenges" option of the Social dropdown)
 
-/// Step challenges: a private race over 1 to 4 weeks with people who aren't
+/// Step challenges: a private race of up to 4 weeks with people who aren't
 /// your friends (coworkers, a class, a club). People ask to join with a code
 /// and the creator lets them in. Members only see each other's challenge totals.
 struct ChallengesSection: View {
@@ -170,8 +170,8 @@ private struct CreateChallengeSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
-    @State private var weeks = 2
     @State private var start: LocalDay?
+    @State private var end: LocalDay?
     @State private var isWorking = false
     @State private var error: String?
     @State private var confirming = false
@@ -212,7 +212,10 @@ private struct CreateChallengeSheet: View {
             } message: {
                 Text("\(CreationCosts.challenge) coins will be taken from your \(model.spendableCoins). Joining is free for everyone else.")
             }
-            .onAppear { if start == nil { start = model.today } }
+            .onAppear {
+                if start == nil { start = model.today }
+                if end == nil { end = ChallengeRules.endDay(start: model.today, days: 14) }
+            }
         }
         .interactiveDismissDisabled(isWorking)
     }
@@ -220,8 +223,10 @@ private struct CreateChallengeSheet: View {
     private var form: some View {
         let cleanName = ChallengeRules.cleanName(name)
         let affordable = model.spendableCoins >= CreationCosts.challenge
-        let first = start ?? model.today
-        let last = ChallengeRules.endDay(start: first, weeks: weeks)
+        let today = model.today
+        let first = start ?? today
+        let last = ChallengeRules.clampEnd(end ?? ChallengeRules.endDay(start: first, days: 14), start: first)
+        let validDates = ChallengeRules.isValid(start: first, end: last, today: today)
         return VStack(alignment: .leading, spacing: Theme.Spacing.l) {
             Eyebrow("Name")
             TextField("e.g. Office Step-Off", text: $name)
@@ -231,34 +236,47 @@ private struct CreateChallengeSheet: View {
                 .font(Theme.Typography.micro)
                 .foregroundStyle(cleanName == nil && !name.isEmpty ? Theme.Palette.ember : Theme.Palette.creamDim)
 
-            Eyebrow("How long")
-            Picker("How long", selection: $weeks) {
-                ForEach(Array(ChallengeRules.weeks), id: \.self) { Text($0 == 1 ? "1 week" : "\($0) weeks").tag($0) }
+            Eyebrow("Dates")
+            VStack(spacing: Theme.Spacing.s) {
+                dateRow("Starts", day: first, in: ChallengeRules.startRange(today: today)) { picked in
+                    let length = first.days(until: last) + 1
+                    start = picked
+                    // Keep the same length when the start moves.
+                    end = ChallengeRules.clampEnd(ChallengeRules.endDay(start: picked, days: length), start: picked)
+                }
+                Divider().overlay(Theme.Palette.ink)
+                dateRow("Ends", day: last, in: ChallengeRules.endRange(start: first)) { picked in
+                    end = picked
+                }
             }
-            .pickerStyle(.segmented)
+            .pixelPanel(padding: Theme.Spacing.m)
 
-            Eyebrow("Starts")
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: Theme.Spacing.s)], spacing: Theme.Spacing.s) {
-                ForEach(ChallengeRules.startChoices(today: model.today), id: \.self) { day in
-                    Button { start = day } label: {
-                        Text(startLabel(day))
+            Eyebrow("Quick length")
+            HStack(spacing: Theme.Spacing.s) {
+                ForEach(ChallengeRules.presetLengths, id: \.self) { days in
+                    let selected = first.days(until: last) + 1 == days
+                    Button { end = ChallengeRules.endDay(start: first, days: days) } label: {
+                        Text(days == 7 ? "1 wk" : "\(days / 7) wks")
                             .font(Theme.Typography.caption)
                             .lineLimit(1)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, Theme.Spacing.s)
-                            .foregroundStyle(first == day ? Theme.Palette.ink : Theme.Palette.cream)
+                            .foregroundStyle(selected ? Theme.Palette.ink : Theme.Palette.cream)
                             .background(RoundedRectangle(cornerRadius: Theme.Radius.s)
-                                .fill(first == day ? Theme.Palette.gold : Theme.Palette.forestRaised))
+                                .fill(selected ? Theme.Palette.gold : Theme.Palette.forestRaised))
                             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.s).strokeBorder(Theme.Palette.ink, lineWidth: 2))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityAddTraits(first == day ? .isSelected : [])
+                    .accessibilityLabel(days == 7 ? "1 week" : "\(days / 7) weeks")
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
-            Label("\(first.displayDate) to \(last.displayDate)", systemImage: "calendar")
+
+            Label("\(ChallengeRules.lengthText(start: first, end: last)): \(first.displayDate) to \(last.displayDate)",
+                  systemImage: "calendar")
                 .font(Theme.Typography.caption)
                 .foregroundStyle(Theme.Palette.gold)
-            Text("Everyone's steps count on these calendar days, in their own time zone. Most steps wins.")
+            Text("Challenges last 1 day to 4 weeks and can start up to \(ChallengeRules.latestStartOffset) days ahead. Everyone's steps count on these calendar days, in their own time zone. Most steps wins.")
                 .font(Theme.Typography.micro)
                 .foregroundStyle(Theme.Palette.creamDim)
 
@@ -277,25 +295,36 @@ private struct CreateChallengeSheet: View {
                 .frame(maxWidth: .infinity)
             }
             .buttonStyle(.pixel)
-            .disabled(cleanName == nil || !affordable || isWorking)
-            .opacity(cleanName != nil && affordable ? 1 : 0.5)
+            .disabled(cleanName == nil || !affordable || !validDates || isWorking)
+            .opacity(cleanName != nil && affordable && validDates ? 1 : 0.5)
         }
     }
 
-    private func startLabel(_ day: LocalDay) -> String {
-        let today = model.today
-        if day == today { return "Today" }
-        if day == today.adding(days: 1) { return "Tomorrow" }
-        return "Mon \(day.interval(in: .current).start.formatted(.dateTime.day().month(.abbreviated)))"
+    /// A label and a date that opens a small calendar when tapped.
+    private func dateRow(_ title: String, day: LocalDay, in range: ClosedRange<LocalDay>,
+                         set: @escaping (LocalDay) -> Void) -> some View {
+        let binding = Binding<Date>(
+            get: { day.interval(in: .current).start },
+            set: { set(LocalDay(date: $0, timeZone: .current)) })
+        let bounds = range.lowerBound.interval(in: .current).start...range.upperBound.interval(in: .current).start
+        return DatePicker(selection: binding, in: bounds, displayedComponents: .date) {
+            Text(title)
+                .font(Theme.Typography.headline)
+                .foregroundStyle(Theme.Palette.cream)
+        }
+        .datePickerStyle(.compact)
+        .tint(Theme.Palette.gold)
+        .colorScheme(.dark)
     }
 
     private func create() {
         guard let cleanName = ChallengeRules.cleanName(name) else { return }
         let first = start ?? model.today
+        let last = ChallengeRules.clampEnd(end ?? ChallengeRules.endDay(start: first, days: 14), start: first)
         isWorking = true
         error = nil
         Task {
-            let result = await model.createChallenge(requestID: requestID, name: cleanName, weeks: weeks, start: first)
+            let result = await model.createChallenge(requestID: requestID, name: cleanName, start: first, end: last)
             isWorking = false
             switch result {
             case .success(let id):
@@ -433,7 +462,7 @@ private struct JoinChallengeSheet: View {
                     Text(preview.name)
                         .font(Theme.Typography.title)
                         .foregroundStyle(Theme.Palette.cream)
-                    Text(preview.weeks == 1 ? "1-week step challenge" : "\(preview.weeks)-week step challenge")
+                    Text("\(ChallengeRules.lengthText(start: preview.start, end: preview.end)) step challenge")
                         .font(Theme.Typography.caption)
                         .foregroundStyle(Theme.Palette.creamDim)
                 }

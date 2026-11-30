@@ -1,18 +1,22 @@
 import Foundation
 
 /// Rules for step challenges, mirrored by the database
-/// (20261129000001_step_challenges.sql).
+/// (20261129000001_step_challenges.sql, 20261129000002_challenge_custom_dates.sql).
 ///
-/// A challenge is a private step race over 1 to 4 weeks. People ask to join
-/// with its code and the creator accepts them; members see each other's totals
-/// for the challenge's dates only. They don't become friends.
+/// A challenge is a private step race of 1 to 28 days, with start and end
+/// dates the creator picks on a calendar. People ask to join with its code and
+/// the creator accepts them; members see each other's totals for the
+/// challenge's dates only. They don't become friends.
 public enum ChallengeRules {
-    public static let weeks = 1...4
+    /// Longest challenge, in days (4 weeks).
+    public static let maxDays = 28
     /// Running and upcoming challenges (and requests) a player can have at once.
     public static let maxOpen = 5
     public static let maxMembers = 100
     /// How far ahead a challenge can start.
-    public static let latestStartOffset = 14
+    public static let latestStartOffset = 30
+    /// Quick lengths offered next to the calendar, in days.
+    public static let presetLengths = [7, 14, 21, 28]
 
     /// Prefix of the text in a challenge's QR code.
     public static let qrPrefix = "walkscape://challenge/"
@@ -29,18 +33,32 @@ public enum ChallengeRules {
     /// Names follow the same rules as group names.
     public static func cleanName(_ raw: String) -> String? { GroupRules.cleanName(raw) }
 
-    /// The last day of a challenge starting on `start`.
-    public static func endDay(start: LocalDay, weeks: Int) -> LocalDay { start.adding(days: weeks * 7 - 1) }
+    /// The last day of a challenge starting on `start` that lasts `days` days.
+    public static func endDay(start: LocalDay, days: Int) -> LocalDay { start.adding(days: max(1, days) - 1) }
 
-    /// Start days the creator can pick from: today, tomorrow, and the next
-    /// two Mondays (deduplicated, in order).
-    public static func startChoices(today: LocalDay) -> [LocalDay] {
-        let nextMonday = TeamWeek.start(of: today).adding(days: 7)
-        var days: [LocalDay] = []
-        for day in [today, today.adding(days: 1), nextMonday, nextMonday.adding(days: 7)] where !days.contains(day) {
-            days.append(day)
-        }
-        return days.filter { $0 <= today.adding(days: latestStartOffset) }
+    /// Days the start can be picked from.
+    public static func startRange(today: LocalDay) -> ClosedRange<LocalDay> { today...today.adding(days: latestStartOffset) }
+
+    /// Days the end can be picked from, for a challenge starting on `start`.
+    public static func endRange(start: LocalDay) -> ClosedRange<LocalDay> { start...start.adding(days: maxDays - 1) }
+
+    /// `end` moved into the allowed range for `start` (when the start changes).
+    public static func clampEnd(_ end: LocalDay, start: LocalDay) -> LocalDay {
+        let range = endRange(start: start)
+        return min(max(end, range.lowerBound), range.upperBound)
+    }
+
+    /// Whether the server will accept these dates.
+    public static func isValid(start: LocalDay, end: LocalDay, today: LocalDay) -> Bool {
+        startRange(today: today).contains(start) && endRange(start: start).contains(end)
+    }
+
+    /// "1 day", "10 days", "2 weeks".
+    public static func lengthText(start: LocalDay, end: LocalDay) -> String {
+        let days = start.days(until: end) + 1
+        if days == 1 { return "1 day" }
+        if days % 7 == 0 { return days == 7 ? "1 week" : "\(days / 7) weeks" }
+        return "\(days) days"
     }
 }
 
@@ -244,7 +262,8 @@ public enum ChallengeError: Error, Hashable, Sendable {
         case .ended: return "That challenge has finished."
         case .insufficientCoins: return "You don't have enough coins yet. Walk a little more!"
         case .invalidName: return "Challenge names need 3–40 letters, numbers or spaces."
-        case .invalidDates: return "Pick 1 to 4 weeks, starting within the next two weeks."
+        case .invalidDates:
+            return "Challenges last 1 day to 4 weeks and start within the next \(ChallengeRules.latestStartOffset) days."
         case .notOwner: return "Only the challenge's creator can do that."
         case .needsCloudSave: return "Your progress hasn't reached the server yet. Try again in a moment."
         case .updateApp: return "Update Walkscape to do that."
@@ -261,7 +280,7 @@ public enum ChallengeError: Error, Hashable, Sendable {
         case "challenge_ended": self = .ended
         case "insufficient_coins": self = .insufficientCoins
         case "invalid_challenge_name": self = .invalidName
-        case "invalid_challenge_weeks", "invalid_challenge_start": self = .invalidDates
+        case "invalid_challenge_weeks", "invalid_challenge_start", "invalid_challenge_dates": self = .invalidDates
         case "not_challenge_owner", "use_leave_challenge": self = .notOwner
         case "no_cloud_save": self = .needsCloudSave
         case "update_app": self = .updateApp
@@ -273,7 +292,7 @@ public enum ChallengeError: Error, Hashable, Sendable {
 
 public protocol ChallengeRepository: Sendable {
     func myChallenges() async throws -> [StepChallenge]
-    func createChallenge(requestID: UUID, name: String, weeks: Int, start: LocalDay) async throws -> String
+    func createChallenge(requestID: UUID, name: String, start: LocalDay, end: LocalDay) async throws -> String
     func preview(code: String) async throws -> ChallengePreview?
     func requestToJoin(code: String) async throws -> StepChallenge.Status
     func requests(challengeID: String) async throws -> [ChallengeRequest]

@@ -1147,13 +1147,13 @@ final class AppModel {
 
     /// Creates a challenge for `CreationCosts.challenge` coins and returns its
     /// id. Keep `requestID` the same when retrying one attempt so it's paid for once.
-    func createChallenge(requestID: UUID, name: String, weeks: Int, start: LocalDay) async -> Result<String, ChallengeError> {
+    func createChallenge(requestID: UUID, name: String, start: LocalDay, end: LocalDay) async -> Result<String, ChallengeError> {
         guard let backend, isSignedIn else { return .failure(.notSignedIn) }
         guard spendableCoins >= CreationCosts.challenge else { return .failure(.insufficientCoins) }
         // The server pays from the cloud save, so bring it up to date first.
         await syncCloudSave(force: true)
         do {
-            let id = try await backend.challenges.createChallenge(requestID: requestID, name: name, weeks: weeks, start: start)
+            let id = try await backend.challenges.createChallenge(requestID: requestID, name: name, start: start, end: end)
             await settleCharge(.challenge, requestID: requestID, amount: CreationCosts.challenge)
             await refreshChallenges()
             return .success(id)

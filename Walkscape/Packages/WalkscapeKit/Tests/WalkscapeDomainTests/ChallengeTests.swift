@@ -4,7 +4,7 @@ import XCTest
 final class ChallengeTests: XCTestCase {
     private func challenge(start: LocalDay, weeks: Int) -> StepChallenge {
         StepChallenge(id: "c", name: "Office Steps", joinCode: "AB3K9Z", start: start,
-                      end: ChallengeRules.endDay(start: start, weeks: weeks), weeks: weeks, memberCount: 3,
+                      end: ChallengeRules.endDay(start: start, days: weeks * 7), weeks: weeks, memberCount: 3,
                       pendingCount: 0, isOwner: true, status: .active)
     }
 
@@ -14,11 +14,35 @@ final class ChallengeTests: XCTestCase {
         XCTAssertEqual(CreationCosts.chargeKey(.challenge, requestID: request), "challenge-0a1b2c3d-0000-4000-8000-00000000abcd")
     }
 
-    func testChallengesRunWholeWeeks() {
+    func testDatesPickedOnACalendar() {
         let start = LocalDay(year: 2026, month: 11, day: 30)
-        XCTAssertEqual(ChallengeRules.endDay(start: start, weeks: 1), LocalDay(year: 2026, month: 12, day: 6))
-        XCTAssertEqual(ChallengeRules.endDay(start: start, weeks: 4), LocalDay(year: 2026, month: 12, day: 27))
+        XCTAssertEqual(ChallengeRules.endDay(start: start, days: 7), LocalDay(year: 2026, month: 12, day: 6))
+        XCTAssertEqual(ChallengeRules.endDay(start: start, days: 28), LocalDay(year: 2026, month: 12, day: 27))
+        XCTAssertEqual(ChallengeRules.endDay(start: start, days: 1), start, "a one-day challenge ends the day it starts")
         XCTAssertEqual(challenge(start: start, weeks: 2).totalDays, 14)
+
+        let today = LocalDay(year: 2026, month: 11, day: 29)
+        XCTAssertEqual(ChallengeRules.startRange(today: today), today...LocalDay(year: 2026, month: 12, day: 29), "30 days ahead")
+        XCTAssertEqual(ChallengeRules.endRange(start: start), start...LocalDay(year: 2026, month: 12, day: 27), "28 days long at most")
+        XCTAssertTrue(ChallengeRules.isValid(start: today, end: today, today: today))
+        XCTAssertTrue(ChallengeRules.isValid(start: start, end: start.adding(days: 9), today: today), "any length, not just weeks")
+        XCTAssertFalse(ChallengeRules.isValid(start: start, end: start.adding(days: 28), today: today), "over 4 weeks")
+        XCTAssertFalse(ChallengeRules.isValid(start: start, end: start.adding(days: -1), today: today), "ends before it starts")
+        XCTAssertFalse(ChallengeRules.isValid(start: today.adding(days: 31), end: today.adding(days: 31), today: today))
+        XCTAssertFalse(ChallengeRules.isValid(start: today.adding(days: -1), end: today, today: today), "starts in the past")
+
+        // Moving the start drags the end back into range.
+        XCTAssertEqual(ChallengeRules.clampEnd(start.adding(days: 40), start: start), start.adding(days: 27))
+        XCTAssertEqual(ChallengeRules.clampEnd(start.adding(days: -3), start: start), start)
+        XCTAssertEqual(ChallengeRules.clampEnd(start.adding(days: 5), start: start), start.adding(days: 5))
+    }
+
+    func testLengthText() {
+        let start = LocalDay(year: 2026, month: 11, day: 30)
+        XCTAssertEqual(ChallengeRules.lengthText(start: start, end: start), "1 day")
+        XCTAssertEqual(ChallengeRules.lengthText(start: start, end: start.adding(days: 9)), "10 days")
+        XCTAssertEqual(ChallengeRules.lengthText(start: start, end: start.adding(days: 6)), "1 week")
+        XCTAssertEqual(ChallengeRules.lengthText(start: start, end: start.adding(days: 20)), "3 weeks")
     }
 
     func testPhases() {
@@ -41,23 +65,6 @@ final class ChallengeTests: XCTestCase {
         XCTAssertEqual(LocalDay(year: 2027, month: 1, day: 2).days(until: LocalDay(year: 2026, month: 12, day: 30)), -3)
     }
 
-    func testStartChoices() {
-        // Saturday 28 November 2026: today, tomorrow (Sunday), then Mondays 30 Nov and 7 Dec.
-        let saturday = LocalDay(year: 2026, month: 11, day: 28)
-        XCTAssertEqual(ChallengeRules.startChoices(today: saturday), [
-            saturday, LocalDay(year: 2026, month: 11, day: 29),
-            LocalDay(year: 2026, month: 11, day: 30), LocalDay(year: 2026, month: 12, day: 7),
-        ])
-        // On a Sunday, tomorrow is the next Monday: no duplicate.
-        let sunday = LocalDay(year: 2026, month: 11, day: 29)
-        XCTAssertEqual(ChallengeRules.startChoices(today: sunday), [
-            sunday, LocalDay(year: 2026, month: 11, day: 30), LocalDay(year: 2026, month: 12, day: 7),
-        ])
-        for day in ChallengeRules.startChoices(today: saturday) {
-            XCTAssertLessThanOrEqual(saturday.days(until: day), ChallengeRules.latestStartOffset, "the server allows two weeks")
-        }
-    }
-
     func testCodesFromTypingAndBothQRCodes() {
         XCTAssertEqual(ChallengeRules.code(from: " ab3-k9z "), "AB3K9Z")
         XCTAssertEqual(ChallengeRules.code(from: ChallengeRules.qrPayload(code: "XY7Q2M")), "XY7Q2M")
@@ -77,6 +84,7 @@ final class ChallengeTests: XCTestCase {
     func testServerErrorsBecomeMessages() {
         XCTAssertEqual(ChallengeError(serverMessage: "challenge_limit"), .limitReached)
         XCTAssertEqual(ChallengeError(serverMessage: "invalid_challenge_start"), .invalidDates)
+        XCTAssertEqual(ChallengeError(serverMessage: "invalid_challenge_dates"), .invalidDates)
         XCTAssertEqual(ChallengeError(serverMessage: "not_challenge_owner"), .notOwner)
         XCTAssertEqual(ChallengeError(serverMessage: "insufficient_coins"), .insufficientCoins)
         XCTAssertEqual(ChallengeError(serverMessage: "boom"), .network("boom"))

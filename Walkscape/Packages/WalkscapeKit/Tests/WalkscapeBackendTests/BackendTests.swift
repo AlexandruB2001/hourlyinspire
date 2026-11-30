@@ -486,12 +486,14 @@ final class BackendTests: XCTestCase {
         let request = UUID()
         let start = LocalDay(year: 2026, month: 11, day: 30)
 
-        let id = try await challenges.createChallenge(requestID: request, name: "Office Steps", weeks: 2, start: start)
+        let id = try await challenges.createChallenge(requestID: request, name: "Office Steps", start: start,
+                                                      end: start.adding(days: 9))
         XCTAssertEqual(id, "c1")
         XCTAssertEqual(transport.path(0), "/rest/v1/rpc/create_challenge")
         XCTAssertEqual(transport.body(0)["p_request_id"] as? String, request.uuidString.lowercased())
-        XCTAssertEqual(transport.body(0)["p_weeks"] as? Int, 2)
         XCTAssertEqual(transport.body(0)["p_start"] as? String, "2026-11-30")
+        XCTAssertEqual(transport.body(0)["p_end"] as? String, "2026-12-09")
+        XCTAssertNil(transport.body(0)["p_weeks"], "the dates call, not build 38's weeks call")
         let status = try await challenges.requestToJoin(code: "AB3K9Z")
         XCTAssertEqual(status, .pending)
         do {
