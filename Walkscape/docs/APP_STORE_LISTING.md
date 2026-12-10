@@ -73,6 +73,21 @@ walking,steps,pedometer,step counter,cozy,pixel,walk,fitness,companion,pet,adven
 
 Sign-in: Sign in with Apple only, so no demo account is required. Leave "Sign-in required" unticked.
 
+## In-app purchase names and descriptions (App Store Connect › Monetization)
+
+Display names can be up to 35 characters and descriptions up to 55. Don't use the word "cosmetic": Plus also gives a second free Daily Chest, so it would be inaccurate.
+
+| Product | Display name | Description |
+|---|---|---|
+| Plus monthly ($2.99) | Walkscape Plus Monthly | Exclusive outfits, decor and a bonus daily chest |
+| Plus yearly ($19.99) | Walkscape Plus Yearly | A year of exclusive outfits and a bonus daily chest |
+| Seasonal Outfit Bundle ($2.99) | Seasonal Outfit Bundle | A set of seasonal outfits for your walker |
+| Companion Skins ($1.99) | Companion Skins | New looks for your walking companion |
+| Trail Sparkles ($0.99) | Trail Sparkles | A sparkly trail that follows your walker |
+| Cozy Campsite Decor ($1.99) | Cozy Campsite Decor | Cozy decorations for your campsite |
+
+The subscription group's display name is Walkscape Plus. App Review needs one review screenshot per product: use the Shop screen from a TestFlight build. If the store is off at launch, leave the products out of the version you submit; they can go with a later update.
+
 ## Age rating (questionnaire suggestions)
 
 - Violence (cartoon or realistic), sexual content, profanity, horror, drugs, gambling with real money: **None**.

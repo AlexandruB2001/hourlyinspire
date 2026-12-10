@@ -52,7 +52,8 @@ Legend: ✅ done · 🔶 done but unverified on device · ⬜ to do
 - ✅ Shareable milestone cards (current progress or any journal entry) via the share sheet / Save Image
 - ✅ Ads (AdMob): app-open ad at most every 4 hours, none in the first 5 days or after a quick glance (<1 min away); rewarded ads for 15 coins, 3 per day; UMP consent + ATT
 - ✅ Ads: real AdMob ids in `Config/Base.xcconfig` (used only by App Store builds; TestFlight shows test ads)
-- ⬜ Ads: App Store privacy label, `app-ads.txt` on a developer website, GDPR message in AdMob → Privacy & messaging
+- ✅ Ads: `app-ads.txt` live at https://alexandrub2001.github.io/app-ads.txt; privacy label answers drafted in APP_STORE_LISTING.md
+- ⬜ Ads (after release): link the app to its App Store listing in AdMob, request review, turn on the GDPR message (see LAUNCH_PLAN.md)
 - ✅ Friend day card: tap a walker on the Journey leaderboard for their distance, steps, zone, last update and how far ahead or behind you they are
 - ✅ Local notifications: chests, zones, relics, achievements, companion growth, referral chests, daily reminder (Profile → Notifications)
 - 🔶 Push notifications for friend requests, team invites and challenge invites: APNs key, `send-push` and webhooks set up; delivery to a real device not yet confirmed
@@ -78,12 +79,13 @@ Legend: ✅ done · 🔶 done but unverified on device · ⬜ to do
   - a title per world
   - full-screen zone arrival
   - server-recorded unlocks (migration 20261106)
-- ⏸ Store and Walkscape Plus are built but hidden (`StoreFeature.isEnabled = false`) until the owner turns them on
+- ⏸ Store and Walkscape Plus are hidden in App Store builds (`StoreFeature.inAppStoreBuilds = false`) and shown in TestFlight since build 36, until the owner turns them on
 - ✅ Seasonal festivals (Phase 8): Great Harvest, Winter Wanderer, Spring Awakening, Ocean Expedition, Starfall Festival; yearly dates, 4 tiers (≤ 50 km, 10 km/day cap), festival quests, exclusive companion accessories (sold after the festival), festival titles, community goal (migration 20261104000001)
 - ✅ Store (Phase 9, code): Walkscape Plus ($2.99/mo, $19.99/yr) and 4 cosmetic bundles via StoreKit 2; server-verified purchases (migration 20261105000001, verify-purchase + app-store-notifications functions); premium outfits, companion skins, trails, Journal themes, Plus frames, campsite decor, monthly Plus gift
 - ✅ Store server: purchases migration applied, verify-purchase and app-store-notifications deployed (2026-10-30)
 - ✅ Store: 6 products created in App Store Connect; Server Notification URLs (production + sandbox) set
-- ⬜ Store: Paid Apps agreement + bank/tax (owner), then sandbox purchase/restore/refund test
+- ✅ Store: Paid Apps agreement, bank and tax all Active (2026-11-28)
+- ⬜ Store: sandbox purchase/restore/refund test on device; IAP descriptions in APP_STORE_LISTING.md
 - ✅ Cloud save (migration 20261031000001, live)
 - ✅ Referrals: invite codes, server-side qualification (5 km over 2 days), 25–100 coin referral chest
 - ✅ Teams: create/join/invite, member day/week totals, weekly standings, expeditions, badges
