@@ -121,7 +121,8 @@ final class ChestTests: XCTestCase {
         var wallet = WalletState(rules: CoinRules(starterCoins: 0))
         _ = wallet.apply(progress(1_100, day: day.adding(days: -1)))
         _ = wallet.apply(progress(1_100, day: day))
-        XCTAssertEqual(wallet.earlierPendingChests.count, 0, "no walking from yesterday read late yet")
+        XCTAssertEqual(wallet.earlierPendingChests.count, WalletState.chestsReached(meters: 1_100, on: day.adding(days: -1)),
+                       "yesterday's unopened chests are earlier ones")
         // Last night's walk is read after midnight: its chests are yesterday's.
         _ = wallet.apply(progress(3_600, day: day.adding(days: -1)))
         let yesterdays = WalletState.chestsReached(meters: 3_600, on: day.adding(days: -1))
