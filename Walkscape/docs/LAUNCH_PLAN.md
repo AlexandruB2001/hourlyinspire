@@ -1,17 +1,16 @@
-# Launch plan: Friday, December 18, 2026 (internal)
+# Launch plan: Tuesday, January 5, 2027 (App Store pre-order)
 
-This date is internal for now. Public posts keep saying "coming soon" until the owner decides to announce it.
+Decided Dec 13, 2026: release on **Jan 5, 2027**, with an App Store **pre-order** page once Apple approves the app. The store (in-app purchases) is **off** for 1.0: build 40 already hides it in App Store downloads (`StoreFeature.inAppStoreBuilds = false`), so no new build is needed for that.
 
-App Review usually takes 1 to 2 days, but it can take longer and can reject. We submit on Monday, Dec 14 with **manual release**, so if review is fast the app waits, approved, until we release it on Friday.
+A pre-order page needs App Review approval first, and it shows the release date publicly. Moving the date earlier is easy. Moving it later notifies everyone who pre-ordered, so treat Jan 5 as a promise.
 
-| Date | Owner | Developer (Claude) |
+| When | Owner | Developer (Claude) |
 |---|---|---|
-| Thu Dec 10 – Fri Dec 11 | Device test pass (checklist below). Decide whether the store is on at launch. | IAP descriptions, launch plan, YouTube batch 10. Fix anything the test pass finds. |
-| Sat Dec 12 – Sun Dec 13 | App Store Connect: review contact, Apple Watch screenshot, IAP descriptions, privacy label, age rating. | Final App Store build (version 1.0.0) with the store flag set as decided. Check the listing against this doc. |
-| Mon Dec 14 | Pick the build in App Store Connect, choose "Manually release this version", **Submit for Review**. | Stand by for review questions. |
-| Tue Dec 15 – Wed Dec 16 | Reply to App Review if they ask anything. | Fix and resubmit fast if rejected. |
-| Thu Dec 17 | Decide whether to announce "out tomorrow". | Switch social posts from "coming soon" only when told to. |
-| Fri Dec 18 | Click **Release this version**. Then in AdMob: link the app to its App Store listing and request review. | Update the site's App Store link and the tracker, and post the launch Short and reel. |
+| Dec 13 – 15 | Finish App Store Connect: version 1.0.0 page, Watch screenshot, privacy label, age rating, review contact. Pricing and Availability › Pre-Orders › release date Jan 5. Run the device test (below). | Fill in what can be filled in App Store Connect from `APP_STORE_LISTING.md`. Fix anything the test finds. |
+| When ready (aim Dec 15–16) | Pick build 40 (or a fixed build), click **Submit for Review**. | Stand by for review questions. |
+| 1–3 days later | Pre-order page goes live. Decide when to announce. | Switch "coming soon" to "Pre-order now" only when told. |
+| Before Jan 5 | Any fixed build is uploaded, submitted and approved before the release date. | Build, upload and resubmit fixes. |
+| Tue Jan 5 | The app releases by itself. Then in AdMob: link the App Store listing and request review. | Update the site's App Store link and tracker, post the launch Short and reel. |
 
 ## AdMob after launch
 
@@ -32,7 +31,7 @@ Approval can take a few days after launch. Until then ads may not fill, and rewa
 4. **Sign in with Apple:** sign in, set a username, sign out, sign back in. Coins and progress are still there.
 5. **Friends (two phones or two Apple IDs):** send a request, get a push notification, accept it, and see each other on the trail.
 6. **Challenges:** create one (25 coins), invite a friend, get the push, join, and see standings on both phones.
-7. **Store (sandbox):** buy a bundle, restore purchases, and check that Plus shows the bonus chest.
+7. **Store:** skipped for 1.0 (the store is off in App Store builds).
 8. **Rewarded ad:** watch one and get 15 coins. TestFlight shows Google's test ads, which is expected.
 9. **Midnight:** leave the app open across midnight, and the new day starts at 0 steps.
 
