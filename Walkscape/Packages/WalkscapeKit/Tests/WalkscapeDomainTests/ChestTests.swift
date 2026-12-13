@@ -115,4 +115,24 @@ final class ChestTests: XCTestCase {
         XCTAssertEqual(merged.pendingChests, 2, "the opened one stays opened")
         XCTAssertEqual(merged.coins, 105)
     }
+
+    func testEarlierChestsAreCountedApartFromToday() {
+        let day = LocalDay(year: 2026, month: 12, day: 13)
+        var wallet = WalletState(rules: CoinRules(starterCoins: 0))
+        _ = wallet.apply(progress(1_100, day: day.adding(days: -1)))
+        _ = wallet.apply(progress(1_100, day: day))
+        XCTAssertEqual(wallet.earlierPendingChests.count, 0, "no walking from yesterday read late yet")
+        // Last night's walk is read after midnight: its chests are yesterday's.
+        _ = wallet.apply(progress(3_600, day: day.adding(days: -1)))
+        let yesterdays = WalletState.chestsReached(meters: 3_600, on: day.adding(days: -1))
+        let todays = WalletState.chestsReached(meters: 1_100, on: day)
+        XCTAssertEqual(wallet.pendingChests, yesterdays + todays)
+        XCTAssertEqual(wallet.earlierPendingChests.count, yesterdays)
+        XCTAssertTrue(wallet.earlierPendingChests.fromYesterday)
+        // Older days make it "earlier"; opening chests (oldest first) lowers the count.
+        _ = wallet.apply(progress(600, day: day.adding(days: -3)))
+        XCTAssertFalse(wallet.earlierPendingChests.fromYesterday)
+        while wallet.earlierPendingChests.count > 0 { _ = wallet.openChest() }
+        XCTAssertEqual(wallet.pendingChests, todays, "today's chests are still waiting")
+    }
 }

@@ -107,6 +107,23 @@ public struct WalletState: Codable, Hashable, Sendable {
         chestsFound.reduce(0) { $0 + max(0, $1.value - (chestsOpened[$1.key] ?? 0)) }
     }
 
+    /// Waiting chests found before the wallet's current day (late-read walking
+    /// from last night, or chests left unopened), so the Journey can say where
+    /// a big pile came from. `fromYesterday` is true when all of them are from
+    /// the day before.
+    public var earlierPendingChests: (count: Int, fromYesterday: Bool) {
+        guard let day else { return (0, false) }
+        let today = day.isoString, yesterday = day.adding(days: -1).isoString
+        var count = 0, onlyYesterday = true
+        for (key, found) in chestsFound where key != today {
+            let waiting = max(0, found - (chestsOpened[key] ?? 0))
+            guard waiting > 0 else { continue }
+            count += waiting
+            if key != yesterday { onlyYesterday = false }
+        }
+        return (count, count > 0 && onlyYesterday)
+    }
+
     enum CodingKeys: String, CodingKey {
         case earned, spent, chestsFound, chestsOpened
         case ownedItemIDs, equipped, day, kilometresRewardedToday, chestsFoundToday

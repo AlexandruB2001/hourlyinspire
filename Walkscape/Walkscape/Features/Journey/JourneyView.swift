@@ -107,6 +107,19 @@ private struct ChestPopUp: View {
     @State private var reward: Int?
     @State private var opened = 0
 
+    /// "10 chests · 7 from yesterday": chests from earlier days (unopened, or
+    /// from walking read after midnight) are named so a big pile makes sense.
+    static func chipText(pending: Int, earlier: (count: Int, fromYesterday: Bool)) -> String {
+        let when = earlier.fromYesterday ? "yesterday" : "earlier"
+        if earlier.count == 0 {
+            return pending > 1 ? "\(pending) chests · tap" : "Chest! Tap to open"
+        }
+        if earlier.count >= pending {
+            return pending > 1 ? "\(pending) chests from \(when) · tap" : "Chest from \(when) · tap"
+        }
+        return "\(pending) chests · \(earlier.count) from \(when)"
+    }
+
     var body: some View {
         let pending = model.wallet.pendingChests
         VStack(spacing: Theme.Spacing.xs) {
@@ -127,13 +140,13 @@ private struct ChestPopUp: View {
                     VStack(spacing: Theme.Spacing.xs) {
                         ItemIcon(spriteID: "chest", pixel: 4)
                             .offset(y: bounce ? -6 : 0)
-                        StatusChip(text: pending > 1 ? "\(pending) chests · tap" : "Chest! Tap to open",
+                        StatusChip(text: Self.chipText(pending: pending, earlier: model.wallet.earlierPendingChests),
                                    systemImage: "hand.tap.fill", tint: Theme.Palette.gold)
                     }
                 }
                 .buttonStyle(.plain)
                 .transition(.scale.combined(with: .opacity))
-                .accessibilityLabel(pending > 1 ? "\(pending) chests found on your walk" : "A chest found on your walk")
+                .accessibilityLabel(Self.chipText(pending: pending, earlier: model.wallet.earlierPendingChests))
                 .accessibilityHint("Opens a chest for \(WalletState.chestCoinRange.lowerBound) to \(WalletState.chestCoinRange.upperBound) coins")
             }
         }
