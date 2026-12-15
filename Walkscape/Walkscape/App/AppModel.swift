@@ -1082,7 +1082,7 @@ final class AppModel {
 
     func updateGroup(_ group: CommunityGroup, name: String, description: String, emblem: String) async -> String? {
         guard ContentFilter.isAllowed(name, description) else { return ContentFilter.notAllowedMessage }
-        await groupAction { try await $0.update(groupID: group.id, name: name, description: description, emblem: emblem) }
+        return await groupAction { try await $0.update(groupID: group.id, name: name, description: description, emblem: emblem) }
     }
 
     func regenerateCode(for group: CommunityGroup) async -> Result<String, GroupError> {
