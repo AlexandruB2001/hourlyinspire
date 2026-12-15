@@ -178,6 +178,7 @@ public struct SupabaseGroupRepository: GroupRepository {
             case "group_full": return .groupFull
             case "insufficient_coins": return .insufficientCoins
             case "invalid_group_name": return .invalidName
+            case "name_not_allowed": return .network(ContentFilter.notAllowedMessage)
             case "invalid_group_description", "invalid_group_emblem": return .invalidDescription
             case "not_group_owner", "use_leave_group": return .notOwner
             case "no_cloud_save": return .needsCloudSave

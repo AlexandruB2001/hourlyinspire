@@ -185,6 +185,7 @@ public struct SupabaseTeamRepository: TeamRepository {
             case "not_in_team": return .notInTeam
             case "not_friends": return .notFriends
             case "invalid_team_name": return .invalidName
+            case "name_not_allowed": return .network(ContentFilter.notAllowedMessage)
             case "insufficient_coins": return .insufficientCoins
             case "no_cloud_save": return .needsCloudSave
             case "update_app": return .updateApp

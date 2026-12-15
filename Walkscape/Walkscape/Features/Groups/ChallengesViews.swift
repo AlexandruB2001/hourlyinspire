@@ -725,6 +725,8 @@ struct ChallengeDashboardView: View {
     @State private var message: String?
     @State private var confirmingLeave = false
     @State private var removing: ChallengeStanding?
+    @State private var reporting: ReportTarget?
+    @State private var blocking: ChallengeStanding?
     @State private var answering: Set<UserID> = []
 
     private var challenge: StepChallenge? { model.challenges.first { $0.id == challengeID } }
@@ -747,6 +749,12 @@ struct ChallengeDashboardView: View {
                             confirmingLeave = true
                         }
                         .buttonStyle(.pixelQuiet)
+                        if !challenge.isOwner {
+                            Button("Report this challenge", systemImage: "exclamationmark.bubble") {
+                                reporting = ReportTarget(kind: .challenge, targetID: challenge.id, name: challenge.name)
+                            }
+                            .buttonStyle(.pixelQuiet)
+                        }
                         if let message {
                             Text(message)
                                 .font(Theme.Typography.caption)
@@ -772,6 +780,13 @@ struct ChallengeDashboardView: View {
             .task { await load() }
             .onAppear { model.trackFocus.backToMe() }
             .onDisappear { model.trackFocus.backToMe() }
+            .sheet(item: $reporting) { ReportSheet(target: $0) }
+            .confirmationDialog("Block @\(blocking?.username ?? "walker")?", isPresented: Binding(
+                get: { blocking != nil }, set: { if !$0 { blocking = nil } }), titleVisibility: .visible, presenting: blocking) { standing in
+                Button("Block", role: .destructive) { Task { await model.block(standing.userID) } }
+            } message: { _ in
+                Text("They're removed from your friends, can't send you requests, and are hidden everywhere in the app.")
+            }
             .confirmationDialog(leaveTitle, isPresented: $confirmingLeave, titleVisibility: .visible) {
                 Button(challenge?.status == .pending ? "Withdraw" : "Leave", role: .destructive) {
                     guard let challenge else { return }
@@ -902,9 +917,15 @@ struct ChallengeDashboardView: View {
                         .font(Theme.Typography.caption)
                         .foregroundStyle(Theme.Palette.creamDim)
                 }
-                ForEach(standings) { standing in
+                ForEach(standings.filter { !model.isBlocked($0.userID) }) { standing in
                     ChallengeStandingRow(standing: standing)
                         .contextMenu {
+                            if !standing.isMe {
+                                Button("Report…", systemImage: "exclamationmark.bubble") {
+                                    reporting = .player(standing.userID, name: standing.username)
+                                }
+                                Button("Block", systemImage: "hand.raised", role: .destructive) { blocking = standing }
+                            }
                             if challenge.isOwner && !standing.isMe {
                                 Button("Remove from challenge", systemImage: "person.badge.minus", role: .destructive) {
                                     removing = standing
@@ -918,8 +939,8 @@ struct ChallengeDashboardView: View {
                         .foregroundStyle(Theme.Palette.gold)
                 }
                 Text(challenge.isOwner
-                     ? "Ranked by steps on the challenge days. Press and hold a walker to remove them."
-                     : "Ranked by steps on the challenge days.")
+                     ? "Ranked by steps on the challenge days. Press and hold a walker to remove, report or block them."
+                     : "Ranked by steps on the challenge days. Press and hold a walker to report or block them.")
                     .font(Theme.Typography.micro)
                     .foregroundStyle(Theme.Palette.creamDim)
             } else if let loadError {

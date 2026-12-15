@@ -69,6 +69,27 @@ public struct SupabaseFriendRepository: FriendRepository {
         try await run { try await api.call("block_user", Params(p_user_id: userID.rawValue)) }
     }
 
+    public func report(_ target: ReportTarget, reason: ReportReason) async throws {
+        struct Params: Encodable {
+            let p_kind: String, p_target_id: String?, p_user_id: String?, p_reason: String, p_snapshot: String
+            // Missing optionals are sent as null: the database function needs every argument.
+            enum CodingKeys: String, CodingKey { case p_kind, p_target_id, p_user_id, p_reason, p_snapshot }
+            func encode(to encoder: Encoder) throws {
+                var c = encoder.container(keyedBy: CodingKeys.self)
+                try c.encode(p_kind, forKey: .p_kind)
+                try c.encode(p_target_id, forKey: .p_target_id)
+                try c.encode(p_user_id, forKey: .p_user_id)
+                try c.encode(p_reason, forKey: .p_reason)
+                try c.encode(p_snapshot, forKey: .p_snapshot)
+            }
+        }
+        try await run {
+            try await api.call("report_content", Params(p_kind: target.kind.rawValue, p_target_id: target.targetID,
+                                                        p_user_id: target.userID?.rawValue, p_reason: reason.rawValue,
+                                                        p_snapshot: String(target.name.prefix(200))))
+        }
+    }
+
     /// Maps backend errors to the repository's error vocabulary.
     private func run<T>(_ body: () async throws -> T) async throws -> T {
         do {

@@ -322,6 +322,7 @@ private struct AccountSection: View {
             if StoreFeature.isEnabled {
                 Label("Walkscape Plus — optional cosmetics. Walking, zones and friends stay free.", systemImage: "crown")
             }
+            SafetyLinks()
         }
         .font(Theme.Typography.caption)
         .foregroundStyle(Theme.Palette.creamDim)

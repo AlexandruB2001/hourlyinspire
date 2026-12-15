@@ -25,6 +25,7 @@ struct FriendRequestsSection: View {
                         }
                         .buttonStyle(.pixelQuiet)
                         .accessibilityLabel("Decline \(request.username)")
+                        SafetyMenuButton(target: .player(request.userID, name: request.username))
                     }
                 }
                 ForEach(requests.outgoing) { request in

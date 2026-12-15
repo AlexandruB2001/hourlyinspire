@@ -104,6 +104,7 @@ Legend: ✅ done · 🔶 done but unverified on device · ⬜ to do
 - ⬜ Physical-device test pass, offline/stale states, relaunch persistence
 - ⬜ Accessibility audit (VoiceOver, Dynamic Type at XXL)
 - ✅ TestFlight (build 3 installed and played on device)
+- ✅ Player safety for App Review 1.2: Report (reports table), Block hides players everywhere, offensive-name filter (app + server), Terms of Use at sign-in
 
 ## Milestone 7: Monetisation
 - ⬜ Walkscape Plus (StoreKit 2): cosmetics only, never extra distance

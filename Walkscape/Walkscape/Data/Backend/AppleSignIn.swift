@@ -13,6 +13,17 @@ struct WalkscapeSignInButton: View {
     @State private var nonce = ""
 
     var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            button
+            Text("By signing in you agree to the [Terms of Use](https://alexandrub2001.github.io/terms.html). Walkscape has no tolerance for offensive content or abusive players.")
+                .font(Theme.Typography.micro)
+                .foregroundStyle(Theme.Palette.creamDim)
+                .tint(Theme.Palette.gold)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var button: some View {
         SignInWithAppleButton(.signIn) { request in
             nonce = Self.randomNonce()
             request.requestedScopes = []

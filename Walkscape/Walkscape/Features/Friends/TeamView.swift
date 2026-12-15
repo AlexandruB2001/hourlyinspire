@@ -226,7 +226,7 @@ private struct TeamDashboardView: View {
         let dayTotal = max(1, dashboard.dayMeters)
         return VStack(alignment: .leading, spacing: Theme.Spacing.m) {
             SectionHeader(title: "Today's walkers")
-            ForEach(dashboard.membersByToday) { member in
+            ForEach(dashboard.membersByToday.filter { !model.isBlocked($0.id) }) { member in
                 HStack(spacing: Theme.Spacing.m) {
                     AvatarPortrait(avatarID: member.avatarID, outfit: model.outfit(for: member.id), size: 36,
                                    ring: member.isCurrentUser ? Theme.Palette.gold : Theme.Palette.ink)
@@ -265,7 +265,11 @@ private struct TeamDashboardView: View {
                     }
                 }
                 .accessibilityElement(children: .combine)
+                .playerSafetyMenu(member.isCurrentUser ? nil : .player(member.id, name: member.username))
             }
+            Text("Press and hold a walker to report or block them.")
+                .font(Theme.Typography.micro)
+                .foregroundStyle(Theme.Palette.creamDim)
         }
         .pixelPanel()
     }
@@ -296,6 +300,7 @@ private struct TeamDashboardView: View {
                 .padding(.horizontal, Theme.Spacing.s)
                 .background(RoundedRectangle(cornerRadius: Theme.Radius.s)
                     .fill(standing.isMine ? Theme.Palette.forestRaised : .clear))
+                .playerSafetyMenu(standing.isMine ? nil : ReportTarget(kind: .team, targetID: standing.id, name: standing.name))
             }
             Text("Weeks run Monday to Sunday. Ranked by combined distance of members who share.")
                 .font(Theme.Typography.micro)

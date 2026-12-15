@@ -11,6 +11,7 @@ struct FriendsView: View {
     @State private var showingAddFriend = false
     @State private var pendingRemoval: TrackParticipant?
     @State private var pendingBlock: TrackParticipant?
+    @State private var reporting: ReportTarget?
 
     var body: some View {
         NavigationStack {
@@ -63,6 +64,7 @@ struct FriendsView: View {
                 }
             }
             .sheet(isPresented: $showingAddFriend) { AddFriendSheet() }
+            .sheet(item: $reporting) { ReportSheet(target: $0) }
             .confirmationDialog("Remove \(pendingRemoval?.name ?? "friend")?", isPresented: removalBinding,
                                 titleVisibility: .visible, presenting: pendingRemoval) { friend in
                 Button("Remove", role: .destructive) { Task { await model.removeFriend(friend.id) } }
@@ -212,6 +214,9 @@ struct FriendsView: View {
                                 .disabled(!entry.participant.isPlaceable)
                                 Button("Remove friend", systemImage: "person.badge.minus", role: .destructive) {
                                     pendingRemoval = entry.participant
+                                }
+                                Button("Report…", systemImage: "exclamationmark.bubble") {
+                                    reporting = .player(entry.participant.id, name: entry.participant.name)
                                 }
                                 Button("Block", systemImage: "hand.raised", role: .destructive) {
                                     pendingBlock = entry.participant

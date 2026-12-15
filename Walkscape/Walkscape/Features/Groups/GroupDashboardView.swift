@@ -14,6 +14,7 @@ struct GroupDashboardView: View {
     @State private var showingMembers = false
     @State private var editing = false
     @State private var confirmingLeave = false
+    @State private var reporting: ReportTarget?
     @State private var confirmingNewCode = false
     @State private var message: String?
 
@@ -38,6 +39,13 @@ struct GroupDashboardView: View {
                         if group.isOwner { ownerTools(group) }
                         Button("Leave group", role: .destructive) { confirmingLeave = true }
                             .buttonStyle(.pixelQuiet)
+                        if !group.isOwner {
+                            Button("Report this group", systemImage: "exclamationmark.bubble") {
+                                reporting = ReportTarget(kind: .group, targetID: group.id,
+                                                         name: group.description.isEmpty ? group.name : "\(group.name): \(group.description)")
+                            }
+                            .buttonStyle(.pixelQuiet)
+                        }
                         if let message {
                             Text(message)
                                 .font(Theme.Typography.caption)
@@ -70,6 +78,7 @@ struct GroupDashboardView: View {
             .sheet(isPresented: $editing) {
                 if let group { EditGroupSheet(group: group) }
             }
+            .sheet(item: $reporting) { ReportSheet(target: $0) }
             .confirmationDialog(leaveTitle, isPresented: $confirmingLeave, titleVisibility: .visible) {
                 Button("Leave", role: .destructive) {
                     guard let group else { return }
@@ -139,7 +148,7 @@ struct GroupDashboardView: View {
                 }
             }
             if let page {
-                ForEach(page.rows) { StandingRow(standing: $0) }
+                ForEach(page.rows.filter { !model.isBlocked($0.userID) }) { StandingRow(standing: $0) }
                 if page.meIsElsewhere, let me = page.me {
                     Text("···").font(Theme.Typography.caption).foregroundStyle(Theme.Palette.creamDim).frame(maxWidth: .infinity)
                     StandingRow(standing: me)
@@ -149,8 +158,8 @@ struct GroupDashboardView: View {
                         .buttonStyle(.pixelQuiet)
                 }
                 Text(period == .day
-                     ? "Ranked by distance on today's date, reset at midnight."
-                     : "Ranked by distance since Monday, reset Monday at midnight.")
+                     ? "Ranked by distance on today's date, reset at midnight. Press and hold a walker to report or block them."
+                     : "Ranked by distance since Monday, reset Monday at midnight. Press and hold a walker to report or block them.")
                     .font(Theme.Typography.micro)
                     .foregroundStyle(Theme.Palette.creamDim)
             } else if let loadError {
@@ -234,6 +243,7 @@ struct StandingRow: View {
             .fill(standing.isMe ? Theme.Palette.forestRaised : Color.clear))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
+        .playerSafetyMenu(standing.isMe ? nil : .player(standing.userID, name: standing.username))
     }
 
     private var accessibilityText: String {
@@ -284,7 +294,7 @@ private struct FullLeaderboardView: View {
                         StandingRow(standing: me)
                         Divider().overlay(Theme.Palette.ink)
                     }
-                    ForEach(rows) { StandingRow(standing: $0) }
+                    ForEach(rows.filter { !model.isBlocked($0.userID) }) { StandingRow(standing: $0) }
                     if rows.count < total {
                         Button(isLoading ? "Loading…" : "Show more") { Task { await loadMore() } }
                             .buttonStyle(.pixelQuiet)
@@ -341,7 +351,7 @@ private struct GroupMembersView: View {
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                    ForEach(members) { member in
+                    ForEach(members.filter { !model.isBlocked($0.userID) }) { member in
                         HStack(spacing: Theme.Spacing.m) {
                             AvatarPortrait(avatarID: member.avatarID, size: 34)
                             Text(member.username)
@@ -356,6 +366,9 @@ private struct GroupMembersView: View {
                             if group.isOwner && !member.isOwner {
                                 Button("Remove", role: .destructive) { removing = member }
                                     .buttonStyle(.pixelQuiet)
+                            }
+                            if member.username != model.settings.username {
+                                SafetyMenuButton(target: .player(member.userID, name: member.username))
                             }
                         }
                     }

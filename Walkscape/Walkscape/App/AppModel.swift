@@ -970,6 +970,7 @@ final class AppModel {
     /// Creates a team for `CreationCosts.team` coins. Keep `requestID` the same
     /// when retrying one attempt, so the team is made and paid for once.
     func createTeam(named name: String, requestID: UUID) async -> String? {
+        guard ContentFilter.isAllowed(name) else { return ContentFilter.notAllowedMessage }
         guard spendableCoins >= CreationCosts.team else { return "You need \(CreationCosts.team) coins to start a team." }
         await syncCloudSave(force: true)
         let error = await teamAction { try await $0.createTeam(named: name, requestID: requestID) }
@@ -1036,6 +1037,7 @@ final class AppModel {
     /// `requestID` the same when retrying one attempt so it's paid for once.
     func createGroup(requestID: UUID, name: String, description: String, emblem: String) async -> Result<String, GroupError> {
         guard let backend, isSignedIn else { return .failure(.notSignedIn) }
+        guard ContentFilter.isAllowed(name, description) else { return .failure(.network(ContentFilter.notAllowedMessage)) }
         guard spendableCoins >= CreationCosts.group else { return .failure(.insufficientCoins) }
         // The server pays from the cloud save, so bring it up to date first.
         await syncCloudSave(force: true)
@@ -1079,6 +1081,7 @@ final class AppModel {
     }
 
     func updateGroup(_ group: CommunityGroup, name: String, description: String, emblem: String) async -> String? {
+        guard ContentFilter.isAllowed(name, description) else { return ContentFilter.notAllowedMessage }
         await groupAction { try await $0.update(groupID: group.id, name: name, description: description, emblem: emblem) }
     }
 
@@ -1158,6 +1161,7 @@ final class AppModel {
     /// id. Keep `requestID` the same when retrying one attempt so it's paid for once.
     func createChallenge(requestID: UUID, name: String, start: LocalDay, end: LocalDay) async -> Result<String, ChallengeError> {
         guard let backend, isSignedIn else { return .failure(.notSignedIn) }
+        guard ContentFilter.isAllowed(name) else { return .failure(.network(ContentFilter.notAllowedMessage)) }
         guard spendableCoins >= CreationCosts.challenge else { return .failure(.insufficientCoins) }
         // The server pays from the cloud save, so bring it up to date first.
         await syncCloudSave(force: true)
@@ -2176,7 +2180,43 @@ final class AppModel {
     }
 
     func blockFriend(_ id: UserID) async {
+        rememberBlocked(id)
         await performFriendAction { try await $0.blockUser(id) }
+    }
+
+    // MARK: Safety (reporting and blocking)
+
+    /// Players this device has blocked. They're hidden from every list in the
+    /// app (friends, teams, groups and challenges), not only from friends.
+    private(set) var blockedUserIDs: Set<UserID> =
+        Set((UserDefaults.standard.stringArray(forKey: AppModel.blockedUsersKey) ?? []).map(UserID.init(rawValue:)))
+    private static let blockedUsersKey = "blockedUserIDs"
+
+    func isBlocked(_ id: UserID) -> Bool { blockedUserIDs.contains(id) }
+
+    private func rememberBlocked(_ id: UserID) {
+        blockedUserIDs.insert(id)
+        UserDefaults.standard.set(blockedUserIDs.map(\.rawValue).sorted(), forKey: Self.blockedUsersKey)
+    }
+
+    /// Blocks any player, friend or not.
+    func block(_ id: UserID) async {
+        guard id != currentUserID else { return }
+        await blockFriend(id)
+    }
+
+    /// Sends a report for the developer to review. Returns an error message, or nil once it's sent.
+    func report(_ target: ReportTarget, reason: ReportReason) async -> String? {
+        guard let friendRepository else { return "Sign in to send a report." }
+        do {
+            try await friendRepository.report(target, reason: reason)
+            return nil
+        } catch FriendRepositoryError.notSignedIn {
+            handleSessionExpired()
+            return "Please sign in again."
+        } catch {
+            return "The report didn't go through. Check your connection and try again, or email walkscapegame@gmail.com."
+        }
     }
 
     private func performFriendAction(_ action: (FriendRepository) async throws -> Void) async {
@@ -2250,6 +2290,7 @@ final class AppModel {
 
     /// Changes the username. Returns an error message, or nil on success.
     func updateUsername(_ raw: String) async -> String? {
+        guard ContentFilter.isAllowed(raw) else { return ContentFilter.notAllowedMessage }
         guard let backend, isSignedIn else {
             let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return "Enter a name." }

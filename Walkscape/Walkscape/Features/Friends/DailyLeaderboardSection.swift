@@ -31,7 +31,7 @@ struct DailyLeaderboardSection: View {
                         .font(Theme.Typography.body)
                         .foregroundStyle(Theme.Palette.creamDim)
                 }
-                ForEach(board.top) { row in
+                ForEach(board.top.filter { !model.isBlocked($0.userID) }) { row in
                     DailyLeaderboardLine(row: row, detail: nil)
                     if row.id != board.top.last?.id { Divider().overlay(Theme.Palette.ink) }
                 }
@@ -75,6 +75,15 @@ private struct DailyLeaderboardLine: View {
     let detail: String?
 
     var body: some View {
+        HStack(spacing: Theme.Spacing.xs) {
+            line
+            if !row.isMe {
+                SafetyMenuButton(target: .player(row.userID, name: row.username))
+            }
+        }
+    }
+
+    private var line: some View {
         HStack(spacing: Theme.Spacing.m) {
             badge
             AvatarPortrait(avatarID: row.avatarID, outfit: row.outfit, size: 40, ring: ringColor)

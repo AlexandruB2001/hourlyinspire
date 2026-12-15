@@ -110,4 +110,10 @@ public actor MockFriendRepository: FriendRepository {
         requests.incoming.removeAll { $0.userID == userID }
         requests.outgoing.removeAll { $0.userID == userID }
     }
+
+    public private(set) var reports: [(target: ReportTarget, reason: ReportReason)] = []
+
+    public func report(_ target: ReportTarget, reason: ReportReason) async throws {
+        reports.append((target, reason))
+    }
 }

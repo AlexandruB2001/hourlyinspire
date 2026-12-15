@@ -321,6 +321,7 @@ public enum ChallengeError: Error, Hashable, Sendable {
         case "challenge_ended": self = .ended
         case "insufficient_coins": self = .insufficientCoins
         case "invalid_challenge_name": self = .invalidName
+        case "name_not_allowed": self = .network(ContentFilter.notAllowedMessage)
         case "invalid_challenge_weeks", "invalid_challenge_start", "invalid_challenge_dates": self = .invalidDates
         case "not_challenge_owner", "use_leave_challenge": self = .notOwner
         case "not_friends": self = .notFriends
