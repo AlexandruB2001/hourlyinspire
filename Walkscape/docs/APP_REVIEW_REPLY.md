@@ -61,5 +61,5 @@ None in version 1.0. The store is turned off, and every item is earned by walkin
 
 ## Before you send this
 
-1. **Install build 43** from TestFlight. It has Report, Block and the name filter.
+1. **Install build 44** from TestFlight. It has Report, Block and the name filter.
 2. **Record the screen** on your iPhone with Control Center › Screen Recording. Record the flow listed under point 1, then attach the video to the reply.
