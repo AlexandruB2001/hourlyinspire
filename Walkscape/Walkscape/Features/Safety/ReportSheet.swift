@@ -199,6 +199,8 @@ struct SafetyMenuButton: View {
 
 /// Help and safety links for the Profile tab.
 struct SafetyLinks: View {
+    @Environment(AppModel.self) private var model
+    @State private var showingBlocked = false
     static let terms = URL(string: "https://alexandrub2001.github.io/terms.html")!
     static let privacy = URL(string: "https://alexandrub2001.github.io/privacy.html")!
     static let contact = URL(string: "mailto:walkscapegame@gmail.com")!
@@ -210,6 +212,15 @@ struct SafetyLinks: View {
                 .font(Theme.Typography.headline)
                 .foregroundStyle(Theme.Palette.cream)
             Text("Press and hold any player, or tap •••, to report or block them. We review every report within 24 hours.")
+            if model.isSignedIn || model.usesSampleFriends {
+                Button {
+                    showingBlocked = true
+                } label: {
+                    Label("Blocked players", systemImage: "hand.raised")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.pixelQuiet)
+            }
             HStack(spacing: Theme.Spacing.l) {
                 Link("Terms of Use", destination: Self.terms)
                 Link("Privacy", destination: Self.privacy)
@@ -217,5 +228,84 @@ struct SafetyLinks: View {
             }
             .foregroundStyle(Theme.Palette.gold)
         }
+        .sheet(isPresented: $showingBlocked) { BlockedPlayersView() }
+    }
+}
+
+/// Everyone you've blocked, with Unblock next to each.
+struct BlockedPlayersView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var players: [BlockedPlayer]?
+    @State private var message: String?
+    @State private var unblocking: BlockedPlayer?
+    @State private var working: UserID?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                    if let players {
+                        if players.isEmpty {
+                            Text("You haven't blocked anyone.")
+                                .font(Theme.Typography.body)
+                                .foregroundStyle(Theme.Palette.creamDim)
+                        }
+                        ForEach(players) { player in
+                            HStack(spacing: Theme.Spacing.m) {
+                                AvatarPortrait(avatarID: player.avatarID, size: 36)
+                                Text("@\(player.username)")
+                                    .font(Theme.Typography.headline)
+                                    .foregroundStyle(Theme.Palette.cream)
+                                    .lineLimit(1)
+                                Spacer(minLength: 0)
+                                Button(working == player.userID ? "…" : "Unblock") { unblocking = player }
+                                    .buttonStyle(.pixelQuiet)
+                                    .disabled(working != nil)
+                            }
+                        }
+                        Text("Blocked players can't send you friend requests and are hidden from your lists. Unblocking doesn't add them back as a friend.")
+                            .font(Theme.Typography.caption)
+                            .foregroundStyle(Theme.Palette.creamDim)
+                    } else if message == nil {
+                        ProgressView().tint(Theme.Palette.gold).frame(maxWidth: .infinity)
+                    }
+                    if let message {
+                        Text(message).font(Theme.Typography.caption).foregroundStyle(Theme.Palette.ember)
+                    }
+                }
+                .padding(Theme.Spacing.l)
+            }
+            .background(Theme.Palette.night.ignoresSafeArea())
+            .navigationTitle("Blocked players")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+            }
+            .task { await load() }
+            .refreshable { await load() }
+            .confirmationDialog("Unblock @\(unblocking?.username ?? "player")?", isPresented: Binding(
+                get: { unblocking != nil }, set: { if !$0 { unblocking = nil } }), titleVisibility: .visible,
+                                presenting: unblocking) { player in
+                Button("Unblock") { Task { await unblock(player) } }
+            } message: { _ in
+                Text("They'll show up in lists again and can send you friend requests.")
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func load() async {
+        switch await model.loadBlockedPlayers() {
+        case .success(let list): players = list; message = nil
+        case .failure(let error): message = error.text
+        }
+    }
+
+    private func unblock(_ player: BlockedPlayer) async {
+        working = player.userID
+        message = await model.unblock(player.userID)
+        if message == nil { players?.removeAll { $0.userID == player.userID } }
+        working = nil
     }
 }

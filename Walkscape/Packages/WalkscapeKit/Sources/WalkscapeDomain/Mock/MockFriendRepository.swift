@@ -106,12 +106,25 @@ public actor MockFriendRepository: FriendRepository {
 
     public func blockUser(_ userID: UserID) async throws {
         blocked.insert(userID)
+        let name = friends.first { $0.userID == userID }.map { ($0.username, $0.avatarID) }
+            ?? requests.incoming.first { $0.userID == userID }.map { ($0.username, $0.avatarID) }
+        blockedList.removeAll { $0.userID == userID }
+        blockedList.insert(BlockedPlayer(userID: userID, username: name?.0 ?? userID.rawValue,
+                                         avatarID: name?.1 ?? "fern", blockedAt: Date()), at: 0)
         friends.removeAll { $0.userID == userID }
         requests.incoming.removeAll { $0.userID == userID }
         requests.outgoing.removeAll { $0.userID == userID }
     }
 
     public private(set) var reports: [(target: ReportTarget, reason: ReportReason)] = []
+    private var blockedList: [BlockedPlayer] = []
+
+    public func unblockUser(_ userID: UserID) async throws {
+        blocked.remove(userID)
+        blockedList.removeAll { $0.userID == userID }
+    }
+
+    public func blockedPlayers() async throws -> [BlockedPlayer] { blockedList }
 
     public func report(_ target: ReportTarget, reason: ReportReason) async throws {
         reports.append((target, reason))

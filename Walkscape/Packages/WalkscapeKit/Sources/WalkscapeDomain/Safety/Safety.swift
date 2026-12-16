@@ -89,3 +89,20 @@ public struct ReportTarget: Identifiable, Hashable, Sendable {
 
     public var id: String { "\(kind.rawValue):\(targetID ?? userID?.rawValue ?? name)" }
 }
+
+/// Someone the player has blocked, for the Blocked players list.
+public struct BlockedPlayer: Identifiable, Hashable, Sendable {
+    public let userID: UserID
+    public let username: String
+    public let avatarID: String
+    public let blockedAt: Date?
+
+    public init(userID: UserID, username: String, avatarID: String, blockedAt: Date? = nil) {
+        self.userID = userID
+        self.username = username
+        self.avatarID = avatarID
+        self.blockedAt = blockedAt
+    }
+
+    public var id: UserID { userID }
+}

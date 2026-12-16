@@ -30,6 +30,9 @@ public protocol FriendRepository: Sendable {
     func declineFriendRequest(id: String) async throws
     func removeFriend(_ userID: UserID) async throws
     func blockUser(_ userID: UserID) async throws
+    func unblockUser(_ userID: UserID) async throws
+    /// Everyone the player has blocked, newest first.
+    func blockedPlayers() async throws -> [BlockedPlayer]
     /// Sends a report about a player, team, group or challenge for the developer to review.
     func report(_ target: ReportTarget, reason: ReportReason) async throws
 }

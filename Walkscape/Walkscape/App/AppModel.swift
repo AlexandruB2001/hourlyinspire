@@ -2186,6 +2186,8 @@ final class AppModel {
 
     // MARK: Safety (reporting and blocking)
 
+    struct SafetyMessage: Error { let text: String }
+
     /// Players this device has blocked. They're hidden from every list in the
     /// app (friends, teams, groups and challenges), not only from friends.
     private(set) var blockedUserIDs: Set<UserID> =
@@ -2197,6 +2199,41 @@ final class AppModel {
     private func rememberBlocked(_ id: UserID) {
         blockedUserIDs.insert(id)
         UserDefaults.standard.set(blockedUserIDs.map(\.rawValue).sorted(), forKey: Self.blockedUsersKey)
+    }
+
+    /// Everyone this player has blocked, from the server, for Profile > Blocked players.
+    /// Also brings this device's hidden list in line with the server (e.g. after a reinstall).
+    func loadBlockedPlayers() async -> Result<[BlockedPlayer], SafetyMessage> {
+        guard let friendRepository else { return .failure(SafetyMessage(text: "Sign in to see blocked players.")) }
+        do {
+            let players = try await friendRepository.blockedPlayers()
+            blockedUserIDs = Set(players.map(\.userID))
+            UserDefaults.standard.set(blockedUserIDs.map(\.rawValue).sorted(), forKey: Self.blockedUsersKey)
+            return .success(players)
+        } catch FriendRepositoryError.notSignedIn {
+            handleSessionExpired()
+            return .failure(SafetyMessage(text: "Please sign in again."))
+        } catch {
+            return .failure(SafetyMessage(text: "Couldn't load blocked players. Check your connection."))
+        }
+    }
+
+    /// Unblocks a player: they show up in lists again and can send friend requests.
+    /// Blocking removed any friendship, so they'd need to be added again.
+    func unblock(_ id: UserID) async -> String? {
+        guard let friendRepository else { return "Sign in to unblock players." }
+        do {
+            try await friendRepository.unblockUser(id)
+            blockedUserIDs.remove(id)
+            UserDefaults.standard.set(blockedUserIDs.map(\.rawValue).sorted(), forKey: Self.blockedUsersKey)
+            await refreshFriends()
+            return nil
+        } catch FriendRepositoryError.notSignedIn {
+            handleSessionExpired()
+            return "Please sign in again."
+        } catch {
+            return "Couldn't unblock. Check your connection and try again."
+        }
     }
 
     /// Blocks any player, friend or not.

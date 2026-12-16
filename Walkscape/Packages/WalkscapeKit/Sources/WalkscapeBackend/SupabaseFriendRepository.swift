@@ -69,6 +69,25 @@ public struct SupabaseFriendRepository: FriendRepository {
         try await run { try await api.call("block_user", Params(p_user_id: userID.rawValue)) }
     }
 
+    public func unblockUser(_ userID: UserID) async throws {
+        struct Params: Encodable { let p_user_id: String }
+        try await run { try await api.call("unblock_user", Params(p_user_id: userID.rawValue)) }
+    }
+
+    public func blockedPlayers() async throws -> [BlockedPlayer] {
+        struct Row: Decodable {
+            let userID: String, username: String, avatarID: String, blockedAt: Date?
+            enum CodingKeys: String, CodingKey {
+                case userID = "user_id", username, avatarID = "avatar_id", blockedAt = "blocked_at"
+            }
+        }
+        let rows: [Row] = try await run { try await api.call("my_blocked_players") }
+        return rows.map {
+            BlockedPlayer(userID: UserID($0.userID.lowercased()), username: $0.username, avatarID: $0.avatarID,
+                          blockedAt: $0.blockedAt)
+        }
+    }
+
     public func report(_ target: ReportTarget, reason: ReportReason) async throws {
         struct Params: Encodable {
             let p_kind: String, p_target_id: String?, p_user_id: String?, p_reason: String, p_snapshot: String

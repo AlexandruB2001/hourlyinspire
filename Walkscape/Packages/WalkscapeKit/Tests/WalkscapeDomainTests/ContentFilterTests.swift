@@ -20,6 +20,18 @@ final class ContentFilterTests: XCTestCase {
         XCTAssertFalse(ContentFilter.isAllowed("Morning Walkers", "no bitches allowed"))
     }
 
+    func testBlockingAndUnblockingInTheMock() async throws {
+        let repository = MockFriendRepository()
+        let friend = MockFriendRepository.sampleFriends[0]
+        try await repository.blockUser(friend.userID)
+        var blocked = try await repository.blockedPlayers()
+        XCTAssertEqual(blocked.map(\.userID), [friend.userID])
+        XCTAssertEqual(blocked.first?.username, friend.username)
+        try await repository.unblockUser(friend.userID)
+        blocked = try await repository.blockedPlayers()
+        XCTAssertTrue(blocked.isEmpty)
+    }
+
     func testMockRecordsReports() async throws {
         let repository = MockFriendRepository()
         try await repository.report(.player(UserID(rawValue: "u1"), name: "rude_name"), reason: .offensiveName)
