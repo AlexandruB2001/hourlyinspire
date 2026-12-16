@@ -4,12 +4,12 @@ import StoreKit
 import WalkscapeDomain
 
 /// Switch for everything that sells or advertises real-money purchases.
-/// On in TestFlight and development builds (sandbox purchases, no real money) so testers
-/// can try it. Off in App Store builds until the owner says to launch it: then set
-/// `inAppStoreBuilds` to true.
+/// Off everywhere for 1.0, TestFlight included: App Review installs builds with the same
+/// sandbox receipt as TestFlight, so a receipt check would show the store to the reviewer
+/// while no in-app purchases are submitted. Set `inAppStoreBuilds` to true to launch it.
 enum StoreFeature {
     static let inAppStoreBuilds = false
-    static let isEnabled = inAppStoreBuilds || !AdConfig.isAppStoreBuild
+    static let isEnabled = inAppStoreBuilds
 
     /// Plus frames, Plus gifts and bundle decorations stay out of lists while the store is hidden.
     static func shows(frame: ProfileFrame) -> Bool { isEnabled || frame.requirement != .plus }
