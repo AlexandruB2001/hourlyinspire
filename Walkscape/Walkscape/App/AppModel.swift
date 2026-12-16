@@ -2134,6 +2134,11 @@ final class AppModel {
             friendsError = nil
             announce(friendRequests.incoming.map(GameNotifications.friendRequest))
             if let backend, isSignedIn, let showcases = try? await backend.showcases.friends() { friendShowcases = showcases }
+            // The server is the source of truth for blocks: a reinstall, another device or an
+            // unblock made elsewhere would otherwise leave someone hidden here.
+            if isSignedIn, let blocked = try? await friendRepository.blockedPlayers() {
+                rememberBlockedIDs(Set(blocked.map(\.userID)))
+            }
             await refreshSocial()
             trackFocus.reconcile(with: trackParticipants)
         } catch FriendRepositoryError.notSignedIn {
@@ -2207,8 +2212,7 @@ final class AppModel {
         guard let friendRepository else { return .failure(SafetyMessage(text: "Sign in to see blocked players.")) }
         do {
             let players = try await friendRepository.blockedPlayers()
-            blockedUserIDs = Set(players.map(\.userID))
-            UserDefaults.standard.set(blockedUserIDs.map(\.rawValue).sorted(), forKey: Self.blockedUsersKey)
+            rememberBlockedIDs(Set(players.map(\.userID)))
             return .success(players)
         } catch FriendRepositoryError.notSignedIn {
             handleSessionExpired()
@@ -2216,6 +2220,12 @@ final class AppModel {
         } catch {
             return .failure(SafetyMessage(text: "Couldn't load blocked players. Check your connection."))
         }
+    }
+
+    private func rememberBlockedIDs(_ ids: Set<UserID>) {
+        guard ids != blockedUserIDs else { return }
+        blockedUserIDs = ids
+        UserDefaults.standard.set(ids.map(\.rawValue).sorted(), forKey: Self.blockedUsersKey)
     }
 
     /// Unblocks a player: they show up in lists again and can send friend requests.
